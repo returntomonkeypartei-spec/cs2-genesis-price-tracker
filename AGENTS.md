@@ -16,7 +16,7 @@ Repo: `returntomonkeypartei-spec/cs2-genesis-price-tracker` (public, branch `mai
 
 ```
 Steam Community Market (priceoverview API, no key)
-        │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */5)
+        │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */10)
         ▼
 data/prices.json  ── committed to main ──► GitHub Pages deploy workflow
         │                       + "Publish site" step dispatches it   (.github/workflows/deploy-pages.yml)
@@ -45,11 +45,14 @@ Three moving parts, deliberately decoupled:
    `[_][□][✕]`, Comic Sans / MS Sans Serif, `<marquee>` ticker, blinking
    "LIVE PRICE TRACKER", `[BEST VIEWED IN 800x600]`
    badges. Fixed ~960px width. New features must look native to that era.
-4. **The page refreshes every 60 s** (`REFRESH_MS`); the bot cron targets 5 min.
-   The cron cadence is a soft target (user, 2026-12-11) — what matters is that
-   the fetcher is as fast as the GitHub runner allows; a run that outlasts the
-   interval simply makes that tick get skipped, which is acceptable. Preserve
-   the 60 s page refresh; adjust the cron only if the user asks.
+4. **The page refreshes every 60 s** (`REFRESH_MS`); the bot cron targets 10 min
+   (widened from 5 on 2026-12-11 — a typical run takes ~8.5 min, and GitHub
+   skips any tick whose previous run is still in progress, so a 5-min interval
+   mostly burned skipped ticks). The cron cadence is a soft target — what
+   matters is that the fetcher is as fast as the GitHub runner allows; a run
+   that outlasts the interval simply makes that tick get skipped, which is
+   acceptable. Preserve the 60 s page refresh; adjust the cron only if the
+   user asks.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
    `fetch_prices.js` exits non-zero when more than 30% of names stay
    unresolved (likely a block); with fewer unresolved names it logs a
@@ -105,7 +108,7 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   - aborts on a `MAX_RUNTIME_MS` budget (30 min — a safety cap only).
   A normal run logs dozens of 429s; that is the design point, not an accident.
   Tuning goal (user request, 2026-12-11): **maximise fetcher performance on the
-  GitHub runner** — the 5-min cron is not a hard constraint, and skipped ticks
+  GitHub runner** — the cron interval is not a hard constraint, and skipped ticks
   are acceptable. Measured on GitHub Actions same day:
     - old pace (400ms/4000ms/20s): ~9.5 min, **170/170 priced**, 47 429s
     - fast pace (250ms/1500ms/8s): ~7.5 min, only **150/170 priced** (20
@@ -116,7 +119,10 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
       every time), so transient gaps self-heal within one or two cycles.
       **Keep the pool at 2 workers** (more workers converts a slow run
       into an empty one). The speed/coverage trade-off above is the
-      reason the 5-min cron is a soft target, not a guarantee.
+      reason the cron interval (now 10 min) is a soft target, not a
+      guarantee. The commit step also retries the push with a rebase when a
+      human push lands first ("fetch first" — this failed the 2026-12-11
+      16:29 scheduled run).
 - Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`,
   `HISTORY_DAYS`. `STEAM_CURRENCY` defaults to `"3"` (EUR); set to `"1"` for USD.
   `COOLDOWN_MS` and `MAX_RUNTIME_MS` are constants in the script.
@@ -126,7 +132,7 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 - **Do not run the fetcher locally or locally trigger the workflow** to check
   that the site works. Local runs (and manual `gh workflow run`) test this
   machine, not the GitHub Actions server where the workflow actually runs on
-  every push (and every 5 minutes on its own). The GitHub server uses a
+  every push (and every 10 minutes on its own). The GitHub server uses a
   different IP and different rate-limit state, so a local success/failure says
   nothing about what the workflow will do there. To verify the fetcher or the
   workflow, push the change to `main` and watch the GitHub Actions tab —

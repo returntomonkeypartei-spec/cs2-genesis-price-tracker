@@ -6,9 +6,12 @@ name: Fetch Genesis prices
 
 on:
   schedule:
-    # 5-minute interval; a full 170-name run with 2 workers takes ~3-4 min,
-    # leaving ~1 min buffer. Tightest safe interval on the free tier.
-    - cron: "*/5 * * * *"
+    # 10-minute interval: a typical run takes ~8.5 min, so it finishes before
+    # the next tick. GitHub skips a tick while the previous run is still in
+    # progress (and delays ticks after repo activity), so a 5-min interval
+    # mostly burned skipped ticks. A long run (429 storm) skips one tick and
+    # self-heals on the next.
+    - cron: "*/10 * * * *"
   # Manual trigger from the Actions tab:
   workflow_dispatch: {}
 
@@ -51,7 +54,14 @@ jobs:
           git add data/prices.json data/history.json
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
-          git push
+          # A human push landing between checkout and push makes the first
+          # attempt fail with "fetch first" (this killed today's 16:29 UTC
+          # scheduled run). Rebase on the remote and retry instead of failing
+          # the whole run.
+          if ! git push; then
+            git pull --rebase
+            git push
+          fi
 
       # Publish the site after every fetch run, even when the commit above was
       # skipped (prices unchanged). A push-triggered Pages run also fires when
