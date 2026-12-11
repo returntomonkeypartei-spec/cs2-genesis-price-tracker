@@ -42,10 +42,15 @@ const CURRENCY_LABEL =
 const CUR = CURRENCY === "3" ? "€" : CURRENCY === "1" ? "$" : "cur." + CURRENCY + " ";
 const BASE_URL = "https://steamcommunity.com/market/priceoverview/";
 
-const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 400); // ms between requests
-const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 4000);    // pacing cap
+// Pacing tuned for maximum throughput on the GitHub runner: Steam 429s from
+// datacenter IPs are expected, so we recover quickly (short pauses, fast re-pace)
+// instead of stalling. The unresolved thresholds in main() still protect the
+// database when Steam genuinely refuses to serve us.
+const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 250); // ms between requests
+const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 1500);   // pacing cap when throttled
 const ROUNDS = 4;        // how many passes over unresolved names
-const MAX_RUNTIME_MS = 30 * 60 * 1000; // hard stop, accounts for rate-limiting delays
+const COOLDOWN_MS = 8000; // pause between retry rounds (was 20s)
+const MAX_RUNTIME_MS = 30 * 60 * 1000; // absolute safety cap only; normal runs are a few minutes
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) genesis-price-tracker/1.0";
@@ -130,7 +135,9 @@ async function fetchOne(name) {
     if (r.status === 429) {
       rateLimited++;
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay * 2, MIN_DELAY * 2));
-      await sleep(jitter(sharedDelay * 3));
+      // One short pause, then we continue; repeated 429s keep pushing the
+      // shared delay up to the cap, so we still respect sustained throttle.
+      await sleep(jitter(sharedDelay));
       return { status: "throttled" };
     }
     if (!r.ok) return { status: "http", reason: "HTTP " + r.status };
@@ -194,8 +201,8 @@ async function queryChunk(chunk) {
 
     if (next.size && round < ROUNDS) {
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay, MIN_DELAY * 2));
-      console.log(`\n  ${next.size} name(s) throttled/failed; cooling off 20s before round ${round + 1}`);
-      await sleep(20_000);
+      console.log(`\n  ${next.size} name(s) throttled/failed; cooling off ${COOLDOWN_MS / 1000}s before round ${round + 1}`);
+      await sleep(COOLDOWN_MS);
     }
     retry = next;
   }
