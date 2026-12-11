@@ -1,0 +1,48 @@
+name: Fetch Genesis prices
+
+# Updates data/prices.json with the current CS2 Genesis Terminal skin prices
+# (sourced from the CSFloat public market API) and pushes the result back to the
+# main branch. The commit is skipped if prices haven't changed, so the history
+# stays quiet when nothing moves.
+
+on:
+  schedule:
+    # Runs ~every 15 minutes.
+    - cron: "*/15 * * * *"
+  # Manual trigger from the Actions tab:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Fetch prices
+        run: node scripts/fetch_prices.js
+
+      - name: Show what changed
+        run: |
+          git --no-pager diff -- data/prices.json || true
+
+      - name: Commit & push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet data/prices.json; then
+            echo "Prices unchanged; skipping commit."
+            exit 0
+          fi
+          git add data/prices.json
+          git commit -m "Update Genesis prices ($(date -u +%Y-%m-%dT%H:%M:%SZ))
+          Co-Authored-By: Claude Code <noreply@anthropic.com>"
+          git push
