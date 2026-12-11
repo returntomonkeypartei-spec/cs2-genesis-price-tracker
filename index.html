@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=980">
+<title>*** GENESIS TERMINAL PRICE TRACKER ***</title>
+<style>
+/* ============================================================
+   THE ULTIMATE GENESIS TERMINAL PRICE TRACKER
+   Best viewed at 800x600 in Netscape Navigator 4.0
+   ============================================================ */
+:root{
+  --covert:#eb4b4b;
+  --classified:#e046e0;
+  --restricted:#8847ff;
+  --milspec:#4b69ff;
+}
+*{ box-sizing:border-box; }
+
+/* --- the "desktop" --- */
+html,body{ margin:0; padding:0; }
+body{
+  background:#008080;                       /* classic teal desktop */
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(255,255,255,.25) 1px, transparent 0);
+  background-size:8px 8px;
+  font-family:"Times New Roman",Times,serif;
+  color:#000;
+  min-width:960px;
+  padding:18px;
+}
+
+/* --- fake application window --- */
+.window{
+  max-width:960px;
+  margin:0 auto;
+  background:#c0c0c0;                       /* classic win95 gray */
+  border:3px outset #ffffff;
+  box-shadow:3px 3px 0 #404040;
+  font-family:"Comic Sans MS","Comic Sans",cursive;
+}
+.titlebar{
+  background:linear-gradient(90deg,#000080,#1084d0);
+  color:#fff;
+  font-weight:bold;
+  font-size:13px;
+  padding:4px 6px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-family:"MS Sans Serif",Tahoma,Verdana,sans-serif;
+}
+.titlebar .btns span{
+  display:inline-block; width:18px; height:14px; margin-left:3px;
+  background:#c0c0c0; color:#000; text-align:center; line-height:14px;
+  border:2px outset #fff; font-size:9px; font-family:Tahoma,sans-serif;
+}
+.toolbar{
+  background:#c0c0c0; border-bottom:2px solid #808080;
+  padding:4px 6px; font-size:11px;
+  font-family:"MS Sans Serif",Tahoma,Verdana,sans-serif;
+  display:flex; gap:6px; align-items:center;
+}
+.toolbar select{
+  font-family:"MS Sans Serif",Tahoma,Verdana,sans-serif;
+  font-size:11px; background:#fff; border:2px inset #fff;
+}
+.toolbar .spacer{ flex:1; }
+
+.content{ padding:14px; }
+
+/* --- blinking / marquee / badges --- */
+@keyframes blink{ 0%,49%{opacity:1} 50%,100%{opacity:0} }
+.blink{ animation:blink .9s steps(1) infinite; }
+.big{
+  text-align:center; font-size:26px; font-weight:bold; margin:6px 0;
+  font-family:"Impact","Arial Black",sans-serif; letter-spacing:1px;
+}
+.rainbow span{ color:#000; }
+.rainbow span:nth-child(6n+1){color:#ff0000}
+.rainbow span:nth-child(6n+2){color:#ff8000}
+.rainbow span:nth-child(6n+3){color:#ffff00}
+.rainbow span:nth-child(6n+4){color:#00a000}
+.rainbow span:nth-child(6n+5){color:#0000ff}
+.rainbow span:nth-child(6n+6){color:#a000a0}
+.star{ display:inline-block; color:#ff0; text-shadow:1px 1px 0 #f0f;
+  animation:spin 2s linear infinite; font-size:22px; }
+@keyframes spin{ to{ transform:rotate(360deg);} }
+
+.ticker{
+  background:#000; color:#0f0; font-family:"Courier New",monospace;
+  font-size:13px; font-weight:bold; padding:4px 0; border:2px inset #808080;
+  overflow:hidden; white-space:nowrap; margin:10px 0;
+}
+.ticker b{ color:#0ff; }
+
+hr.fancy{
+  height:2px; margin:10px 0;
+  background:repeating-linear-gradient(90deg,#000080 0 10px,#ffff00 10px 20px,#ff0000 20px 30px);
+  border:0;
+}
+
+/* --- status bar --- */
+.status{
+  display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+  font-family:"MS Sans Serif",Tahoma,Verdana,sans-serif; font-size:11px;
+  background:#c0c0c0; border:2px inset #fff; padding:4px 8px; margin:10px 0;
+}
+.status .box{ border:2px inset #fff; padding:2px 6px; background:#d4d4d4; }
+.dot{ width:10px; height:10px; border-radius:50%; display:inline-block;
+  background:#f00; border:1px solid #500; vertical-align:middle; }
+.dot.on{ background:#0c0; box-shadow:0 0 5px #0f0; }
+
+/* --- the table --- */
+table.prices{
+  width:100%; border-collapse:collapse; font-family:"Comic Sans MS",cursive;
+  font-size:14px; background:#fff; border:3px outset #dfdfdf;
+}
+table.prices th{
+  background:linear-gradient(#000080,#104a8a); color:#fff;
+  font-size:13px; padding:6px 8px; text-align:left;
+  border:2px groove #808080; font-family:"MS Sans Serif",Tahoma,sans-serif;
+}
+table.prices td{
+  padding:6px 8px; border:2px groove #c0c0c0; background:#fff;
+  vertical-align:middle;
+}
+table.prices tr:nth-child(even) td{ background:#f2f6ff; }
+table.prices tr:hover td{ background:#ffff99; }
+td.tile{
+  width:88px; height:56px; text-align:center; font-weight:bold; font-size:11px;
+  color:#fff; text-shadow:1px 1px 0 #000; border:2px solid #000;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:3px; font-family:"Arial Black",sans-serif;
+}
+td.rarity{ font-size:11px; font-weight:bold; text-align:center;
+  font-family:"MS Sans Serif",Tahoma,sans-serif; }
+td.price{
+  font-family:"Courier New",monospace; font-size:17px; font-weight:bold;
+  text-align:right; min-width:120px;
+}
+td.listings{ text-align:center; font-size:11px; color:#333;
+  font-family:"MS Sans Serif",Tahoma,sans-serif; min-width:70px; }
+td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
+  font-family:"MS Sans Serif",Tahoma,sans-serif; }
+.chg{ font-size:11px; font-family:"Courier New",monospace; }
+.chg.up{ color:#0a0; } .chg.down{ color:#d00; } .chg.same{ color:#888; }
+
+.loading{ color:#c00; font-weight:bold; }
+.na{ color:#888; }
+
+/* --- hit counter --- */
+.counter{
+  font-family:"Courier New",monospace; background:#000; color:#0f0;
+  font-size:22px; letter-spacing:3px; padding:3px 8px; border:2px inset #808080;
+  display:inline-block; text-shadow:0 0 6px #0f0;
+}
+
+/* --- footer --- */
+.footer{
+  margin-top:14px; font-size:11px; text-align:center; color:#000;
+  font-family:"MS Sans Serif",Tahoma,Verdana,sans-serif; line-height:1.6;
+  border-top:2px dashed #404040; padding-top:8px;
+}
+.footer a{ color:#0000ee; }
+.badges a{
+  display:inline-block; border:2px outset #fff; background:#c0c0c0;
+  padding:2px 6px; margin:4px 3px; font-size:10px; color:#000; text-decoration:none;
+}
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <span>&#9881; genesis_tracker.exe</span>
+    <span class="btns"><span>_</span><span>&#9633;</span><span>&#10005;</span></span>
+  </div>
+
+  <div class="toolbar">
+    <span>Wear:</span>
+    <select id="wear" onchange="onWearChange()">
+      <option value="__any__">Any &mdash; lowest ask</option>
+      <option value="Factory New">Factory New</option>
+      <option value="Minimal Wear">Minimal Wear</option>
+      <option value="Field-Tested">Field-Tested</option>
+      <option value="Well-Worn">Well-Worn</option>
+      <option value="Battle-Scarred">Battle-Scarred</option>
+    </select>
+    <button onclick="refresh()" style="border:2px outset #fff;background:#c0c0c0;font-family:Tahoma,sans-serif;font-size:11px;padding:2px 8px;">
+      &raquo; REFRESH NOW &laquo;</button>
+    <span class="spacer"></span>
+    <span>auto-refresh: <b>60s</b></span>
+  </div>
+
+  <div class="content">
+    <div class="big">
+      <span class="star">&#9733;</span>
+      <span class="rainbow" id="headline"><span>G</span><span>E</span><span>N</span><span>E</span><span>S</span><span>I</span><span>S</span></span>
+      <span class="star">&#9733;</span>
+      <div style="font-size:14px;letter-spacing:0;font-family:Tahoma,sans-serif;">
+        <span class="blink" style="color:#f00;">*** LIVE PRICE TRACKER ***</span> &mdash; 17 community skins &mdash; Sealed Genesis Terminal
+      </div>
+    </div>
+
+    <div class="ticker">
+      <marquee id="ticker" scrollamount="8" width="100%" direction="left">
+        WELCOME TO THE GENESIS TERMINAL TRACKER &mdash; CONNECTING TO PRICE FEED...
+      </marquee>
+    </div>
+
+    <div class="status">
+      <span class="box"><span class="dot" id="conn"></span> <b id="connTxt">idle</b></span>
+      <span class="box">Last updated: <b id="lastUpd">never</b></span>
+      <span class="box">Next refresh in: <b id="countdown">--</b>s</span>
+      <span class="spacer"></span>
+      <span style="margin-left:auto;">Visits: <span class="counter" id="hits">0000000</span></span>
+    </div>
+
+    <table class="prices" id="tbl">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Item</th>
+          <th>Rarity</th>
+          <th class="rarity">Wear</th>
+          <th class="price">LOWEST&nbsp;ASK</th>
+          <th class="listings">For Sale</th>
+          <th class="chg">&Delta; 60s</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <div class="footer">
+      <div>
+        <b>This page displays live prices fetched from CSFloat &mdash; no static data.</b><br>
+        Prices are in USD &amp; refresh automatically every 60 seconds.
+      </div>
+      <div class="badges">
+        <a href="#" onclick="return false;">[ BEST VIEWED IN 800x600 ]</a>
+        <a href="#" onclick="return false;">[ NETSCAPE NOW ]</a>
+        <a href="#" onclick="return false;">[ Y2K COMPLIANT ]</a>
+        <a href="#" onclick="return false;">[ &laquo; PREV ]</a>
+        <a href="#" onclick="return false;">[ WEBRING ]</a>
+        <a href="#" onclick="return false;">[ NEXT &raquo; ]</a>
+      </div>
+      <div style="margin-top:8px;">&copy; 1998&ndash;<span id="yr"></span> Genesis Fan Terminal &middot; Not affiliated with Valve or CSFloat</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* Exact Sealed Genesis Terminal (Genesis Collection) contents.
+   market_hash_name format used by CSFloat: "WEAPON | SkinName (Wear)". */
+const SKINS = [
+  { base:"M4A4 | Full Throttle",        rarity:"Covert",     color:"var(--covert)"     },
+  { base:"AK-47 | The Oligarch",        rarity:"Covert",     color:"var(--covert)"     },
+  { base:"AWP | Ice Coaled",            rarity:"Classified", color:"var(--classified)" },
+  { base:"MP7 | Smoking Kills",         rarity:"Classified", color:"var(--classified)" },
+  { base:"Glock-18 | Mirror Mosaic",    rarity:"Classified", color:"var(--classified)" },
+  { base:"Nova | Ocular",               rarity:"Restricted", color:"var(--restricted)" },
+  { base:"M4A1-S | Liquidation",        rarity:"Restricted", color:"var(--restricted)" },
+  { base:"Dual Berettas | Angel Eyes",  rarity:"Restricted", color:"var(--restricted)" },
+  { base:"MAC-10 | Cat Fight",          rarity:"Restricted", color:"var(--restricted)" },
+  { base:"UMP-45 | Continuum",          rarity:"Restricted", color:"var(--restricted)" },
+  { base:"SCAR-20 | Caged",            rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"AUG | Trigger Discipline",   rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"P2000 | Red Wing",            rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"MP9 | Broken Record",         rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"P250 | Bullfrog",             rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"MAG-7 | MAGnitude",           rarity:"Mil-Spec",   color:"var(--milspec)"    },
+  { base:"MP5-SD | Focus",              rarity:"Mil-Spec",   color:"var(--milspec)"    },
+];
+
+const WEARS = ["Factory New","Minimal Wear","Field-Tested","Well-Worn","Battle-Scarred"];
+const REFRESH_MS = 60000;
+const API = "https://api.csfloat.com/market/items";
+
+/* ---- build the static table rows once ---- */
+SKINS.forEach(s=>{ s.weaponShort = s.base.split(" |")[0]; });   // compute BEFORE rows
+const tbody = document.getElementById("rows");
+SKINS.forEach((s,i)=>{
+  const tr = document.createElement("tr");
+  tr.innerHTML =
+    `<td class="tile" style="background:${s.color}">${esc(s.weaponShort)}</td>`+
+    `<td><b>${esc(s.base)}</b></td>`+
+    `<td class="rarity" style="color:${s.color}">${s.rarity}</td>`+
+    `<td class="wear" id="wear-${i}">--</td>`+
+    `<td class="price" id="price-${i}"><span class="loading">LOADING...</span></td>`+
+    `<td class="listings" id="cnt-${i}"><span class="loading">...</span></td>`+
+    `<td class="chg" id="chg-${i}"><span class="na">--</span></td>`;
+  tbody.appendChild(tr);
+  s._i = i;
+});
+
+/* ---- state ---- */
+let latest = null;          // last parsed { mhn:{price,count} }
+let prevPrices = {};        // for change arrows
+let countdown = null;
+
+function esc(x){ return String(x).replace(/[&<>"']/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmt(p){ return (p==null || isNaN(p)) ? "N/A" : "$"+Number(p).toFixed(2); }
+function now(){
+  const d=new Date();
+  const p=n=>String(n).padStart(2,"0");
+  return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+}
+
+/* ---- fetch (only fetched prices are ever displayed) ---- */
+async function fetchPrices(){
+  const r = await fetch(API, { headers:{ "Accept":"application/json" } });
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  let j = await r.json();
+  const arr = Array.isArray(j) ? j : (j.items || j.data || []);
+  const byName = {};
+  for(const it of arr){
+    const mhn = it.market_hash_name;
+    if(!mhn) continue;
+    // price may be USD float; normalize to a number
+    let p = it.price;
+    if(p==null && it.price_micro){ p = it.price_micro/1e6; }
+    byName[mhn] = { price:p, count:(it.item_count ?? it.listings ?? it.quantity ?? null) };
+  }
+  return byName;
+}
+
+function resolveItem(base, wear){
+  if(!latest) return null;
+  if(wear && wear!=="__any__"){
+    const e = latest[base+" ("+wear+")"];
+    if(e && (e.price!=null)) return { ...e, wear:wear };
+    return null;
+  }
+  // "__any__": lowest ask across all wears (cheapest = lowest price, but prefer one
+  // that actually has listings; if all tied, show the rarest-looking = smallest index)
+  let best=null;
+  for(const w of WEARS){
+    const e = latest[base+" ("+w+")"];
+    if(!e || e.price==null) continue;
+    if(best==null || e.price < best.price) best={ ...e, wear:w };
+  }
+  return best;
+}
+
+function render(){
+  const wear = document.getElementById("wear").value;
+  SKINS.forEach(s=>{
+    const e = resolveItem(s.base, wear);
+    const pEl = document.getElementById("price-"+s._i);
+    const cEl = document.getElementById("cnt-"+s._i);
+    const wEl = document.getElementById("wear-"+s._i);
+    const gEl = document.getElementById("chg-"+s._i);
+
+    wEl.textContent = (e && wear==="__any__") ? e.wear : (wear!=="__any__"?wear:"--");
+
+    if(!e || e.price==null){
+      pEl.innerHTML='<span class="na">N/A</span>';
+      cEl.innerHTML='<span class="na">--</span>';
+      gEl.innerHTML='<span class="na">--</span>';
+    } else {
+      pEl.textContent = fmt(e.price);
+      cEl.textContent = (e.count!=null)? e.count+" pcs" : "--";
+
+      // change vs. previous fetch, keyed on the *selected* wear filter so the
+      // "any = lowest ask" result stays comparable across polls
+      const key = s.base+" :: "+wear;
+      const prev = prevPrices[key];
+      if(prev!=null && prev!==e.price){
+        if(e.price < prev){ gEl.innerHTML='<span class="chg up">&#9660; cheaper</span>';}
+        else { gEl.innerHTML='<span class="chg down">&#9650; higher</span>';}
+      } else if(prev!=null){
+        gEl.innerHTML='<span class="chg same">&#9644; steady</span>';
+      } else {
+        gEl.innerHTML='<span class="chg same">--</span>';
+      }
+      prevPrices[key] = e.price;
+    }
+  });
+
+  document.getElementById("lastUpd").textContent = now();
+  const tick = document.getElementById("ticker");
+  tick.innerHTML = SKINS.map(s=>{
+    const e = resolveItem(s.base, wear);
+    return (e && e.price!=null)
+      ? `<b>${esc(s.base)}</b> ${fmt(e.price)} (${e.count!=null?e.count+" pcs":"--"})`
+      : `${esc(s.base)} n/a`;
+  }).join(" &nbsp;&bull;&nbsp; ") + " &nbsp;&bull;&nbsp; ";
+}
+
+async function refresh(){
+  setConn(true);
+  try{
+    const data = await fetchPrices();
+    // keep previous resolved prices for change detection before overwriting
+    latest = data;
+    render();
+  } catch(err){
+    setConn(false, err);
+  }
+}
+
+function setConn(on, err){
+  const d=document.getElementById("conn");
+  const t=document.getElementById("connTxt");
+  if(on){ d.classList.add("on"); t.innerHTML="<span style='color:#0a0'>CONNECTED</span> to CSFloat"; }
+  else  { d.classList.remove("on"); t.innerHTML="<span class='blink' style='color:#f00'>CONNECTION LOST</span> "+
+             (err?"("+esc(err.message||err)+")":"")+" &nbsp; <a href='#' onclick='refresh();return false;' style='font-weight:bold;'>[ RETRY ]</a>"; }
+}
+
+/* ---- 60s refresh loop + countdown (countdown is the single trigger) ---- */
+function startTimer(){
+  clearInterval(countdown);
+  let secs = Math.round(REFRESH_MS/1000);
+  countdown = setInterval(()=>{
+    secs--;
+    if(secs<=0){ secs = Math.round(REFRESH_MS/1000); refresh(); }
+    document.getElementById("countdown").textContent = String(secs).padStart(2,"0");
+  }, 1000);
+}
+function onWearChange(){ if(latest) render(); }
+
+/* ---- hit counter (client-side) ---- */
+(function(){
+  let n = parseInt(localStorage.getItem("genesis_hits")||"13337",10)+1;
+  localStorage.setItem("genesis_hits", String(n));
+  document.getElementById("hits").textContent = String(n).padStart(7,"0");
+  document.getElementById("yr").textContent = new Date().getFullYear();
+})();
+
+/* ---- go ---- */
+refresh();
+startTimer();
+</script>
+</body>
+</html>
