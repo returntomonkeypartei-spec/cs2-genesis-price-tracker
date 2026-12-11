@@ -1,6 +1,687 @@
 {
-  "fetched_at": null,
-  "source": "https://api.csfloat.com/market/items",
+  "fetched_at": "2026-12-11T12:29:36.854Z",
+  "source": "https://csfloat.com/api/v1/listings/price-list",
   "currency": "USD",
-  "prices": []
+  "prices": [
+    {
+      "market_hash_name_base": "M4A4 | Full Throttle",
+      "rarity": "Covert",
+      "lowest_ask": 17.5,
+      "lowest_ask_cents": 1750,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 79,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 131.32,
+          "price_cents": 13132,
+          "count": 55
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 55.66,
+          "price_cents": 5566,
+          "count": 138
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 29.2,
+          "price_cents": 2920,
+          "count": 147
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 21.66,
+          "price_cents": 2166,
+          "count": 66
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 17.5,
+          "price_cents": 1750,
+          "count": 79
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "AK-47 | The Oligarch",
+      "rarity": "Covert",
+      "lowest_ask": 21.74,
+      "lowest_ask_cents": 2174,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 57,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 185,
+          "price_cents": 18500,
+          "count": 77
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 71.28,
+          "price_cents": 7128,
+          "count": 147
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 32.69,
+          "price_cents": 3269,
+          "count": 135
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 24.5,
+          "price_cents": 2450,
+          "count": 43
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 21.74,
+          "price_cents": 2174,
+          "count": 57
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "AWP | Ice Coaled",
+      "rarity": "Classified",
+      "lowest_ask": 3.59,
+      "lowest_ask_cents": 359,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 109,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 20.26,
+          "price_cents": 2026,
+          "count": 98
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 10.23,
+          "price_cents": 1023,
+          "count": 234
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 5.34,
+          "price_cents": 534,
+          "count": 246
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 3.91,
+          "price_cents": 391,
+          "count": 62
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 3.59,
+          "price_cents": 359,
+          "count": 109
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "MP7 | Smoking Kills",
+      "rarity": "Classified",
+      "lowest_ask": 3.03,
+      "lowest_ask_cents": 303,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 38,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 19.22,
+          "price_cents": 1922,
+          "count": 58
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 8.86,
+          "price_cents": 886,
+          "count": 142
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 5.01,
+          "price_cents": 501,
+          "count": 147
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 3.57,
+          "price_cents": 357,
+          "count": 34
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 3.03,
+          "price_cents": 303,
+          "count": 38
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "Glock-18 | Mirror Mosaic",
+      "rarity": "Classified",
+      "lowest_ask": 2.94,
+      "lowest_ask_cents": 294,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 37,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 16.35,
+          "price_cents": 1635,
+          "count": 108
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 7.48,
+          "price_cents": 748,
+          "count": 199
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 4.12,
+          "price_cents": 412,
+          "count": 145
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 3.1,
+          "price_cents": 310,
+          "count": 53
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 2.94,
+          "price_cents": 294,
+          "count": 37
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "Nova | Ocular",
+      "rarity": "Restricted",
+      "lowest_ask": 0.36,
+      "lowest_ask_cents": 36,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 28,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 2.64,
+          "price_cents": 264,
+          "count": 74
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.95,
+          "price_cents": 95,
+          "count": 66
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.48,
+          "price_cents": 48,
+          "count": 25
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.41,
+          "price_cents": 41,
+          "count": 21
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.36,
+          "price_cents": 36,
+          "count": 28
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "M4A1-S | Liquidation",
+      "rarity": "Restricted",
+      "lowest_ask": 0.78,
+      "lowest_ask_cents": 78,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 53,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 7.56,
+          "price_cents": 756,
+          "count": 208
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 3.75,
+          "price_cents": 375,
+          "count": 321
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 1.76,
+          "price_cents": 176,
+          "count": 228
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 1.09,
+          "price_cents": 109,
+          "count": 52
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.78,
+          "price_cents": 78,
+          "count": 53
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "Dual Berettas | Angel Eyes",
+      "rarity": "Restricted",
+      "lowest_ask": 0.34,
+      "lowest_ask_cents": 34,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 46,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 2.61,
+          "price_cents": 261,
+          "count": 95
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 1.04,
+          "price_cents": 104,
+          "count": 84
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.49,
+          "price_cents": 49,
+          "count": 38
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.44,
+          "price_cents": 44,
+          "count": 31
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.34,
+          "price_cents": 34,
+          "count": 46
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "MAC-10 | Cat Fight",
+      "rarity": "Restricted",
+      "lowest_ask": 0.35,
+      "lowest_ask_cents": 35,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 42,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 2.85,
+          "price_cents": 285,
+          "count": 106
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 1.15,
+          "price_cents": 115,
+          "count": 62
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.68,
+          "price_cents": 68,
+          "count": 30
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.46,
+          "price_cents": 46,
+          "count": 20
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.35,
+          "price_cents": 35,
+          "count": 42
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "UMP-45 | Continuum",
+      "rarity": "Restricted",
+      "lowest_ask": 0.33,
+      "lowest_ask_cents": 33,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 64,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 2.5,
+          "price_cents": 250,
+          "count": 73
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.9,
+          "price_cents": 90,
+          "count": 63
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.5,
+          "price_cents": 50,
+          "count": 34
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.47,
+          "price_cents": 47,
+          "count": 22
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.33,
+          "price_cents": 33,
+          "count": 64
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "SCAR-20 | Caged",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.05,
+      "lowest_ask_cents": 5,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 46,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.55,
+          "price_cents": 55,
+          "count": 92
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.18,
+          "price_cents": 18,
+          "count": 46
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 39
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.11,
+          "price_cents": 11,
+          "count": 14
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.05,
+          "price_cents": 5,
+          "count": 46
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "AUG | Trigger Discipline",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.09,
+      "lowest_ask_cents": 9,
+      "lowest_ask_wear": "Field-Tested",
+      "for_sale_count": 30,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.53,
+          "price_cents": 53,
+          "count": 114
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.2,
+          "price_cents": 20,
+          "count": 52
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.09,
+          "price_cents": 9,
+          "count": 30
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.09,
+          "price_cents": 9,
+          "count": 14
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.1,
+          "price_cents": 10,
+          "count": 32
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "P2000 | Red Wing",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.08,
+      "lowest_ask_cents": 8,
+      "lowest_ask_wear": "Field-Tested",
+      "for_sale_count": 28,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.58,
+          "price_cents": 58,
+          "count": 139
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.18,
+          "price_cents": 18,
+          "count": 79
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 28
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.1,
+          "price_cents": 10,
+          "count": 12
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 33
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "MP9 | Broken Record",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.08,
+      "lowest_ask_cents": 8,
+      "lowest_ask_wear": "Field-Tested",
+      "for_sale_count": 35,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.54,
+          "price_cents": 54,
+          "count": 107
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.18,
+          "price_cents": 18,
+          "count": 39
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 35
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 18
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 48
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "P250 | Bullfrog",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.07,
+      "lowest_ask_cents": 7,
+      "lowest_ask_wear": "Field-Tested",
+      "for_sale_count": 43,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.54,
+          "price_cents": 54,
+          "count": 136
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.17,
+          "price_cents": 17,
+          "count": 24
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.07,
+          "price_cents": 7,
+          "count": 43
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.1,
+          "price_cents": 10,
+          "count": 12
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.1,
+          "price_cents": 10,
+          "count": 33
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "MAG-7 | MAGnitude",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.08,
+      "lowest_ask_cents": 8,
+      "lowest_ask_wear": "Field-Tested",
+      "for_sale_count": 27,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.83,
+          "price_cents": 83,
+          "count": 108
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.19,
+          "price_cents": 19,
+          "count": 54
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 27
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.27,
+          "price_cents": 27,
+          "count": 6
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.09,
+          "price_cents": 9,
+          "count": 43
+        }
+      ]
+    },
+    {
+      "market_hash_name_base": "MP5-SD | Focus",
+      "rarity": "Mil-Spec",
+      "lowest_ask": 0.06,
+      "lowest_ask_cents": 6,
+      "lowest_ask_wear": "Battle-Scarred",
+      "for_sale_count": 26,
+      "wears": [
+        {
+          "wear": "Factory New",
+          "price": 0.67,
+          "price_cents": 67,
+          "count": 103
+        },
+        {
+          "wear": "Minimal Wear",
+          "price": 0.15,
+          "price_cents": 15,
+          "count": 38
+        },
+        {
+          "wear": "Field-Tested",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 28
+        },
+        {
+          "wear": "Well-Worn",
+          "price": 0.08,
+          "price_cents": 8,
+          "count": 14
+        },
+        {
+          "wear": "Battle-Scarred",
+          "price": 0.06,
+          "price_cents": 6,
+          "count": 26
+        }
+      ]
+    }
+  ]
 }
