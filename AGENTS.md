@@ -100,18 +100,20 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
     down, so the pair never hammers Steam while the other side is still cooling off;
   - uses adaptive backoff (`sharedDelay` doubles on 429 — one 429 costs a single
     short pause, not `delay*3` — and relaxes ×0.9 on success) capped by
-    `MAX_DELAY_MS` (default **1500 ms**), plus up to `ROUNDS` retry passes with a
-    `COOLDOWN_MS` cool-off (default **8 s**), and
+    `MAX_DELAY_MS` (default **2500 ms**, base delay **350 ms**), plus up to
+    `ROUNDS` retry passes with a `COOLDOWN_MS` cool-off (default **10 s**), and
   - aborts on a `MAX_RUNTIME_MS` budget (30 min — a safety cap only).
   A normal run logs dozens of 429s; that is the design point, not an accident.
   Tuning goal (user request, 2026-12-11): **maximise fetcher performance on the
   GitHub runner** — the 5-min cron is not a hard constraint, and skipped ticks
-  are acceptable. Measured so far on GitHub Actions: with the old pacing
-  (400 ms start / 4000 ms cap / 20 s cool-off) a full run took **~9.5 min**.
-  The current fast-pace values (250 ms / 1500 ms / 8 s) are **not yet
-  verified on a GitHub run** — confirm the next scheduled run finishes faster
-  and still resolves ≥95% of names before trusting it. **Keep the pool at
-  2 workers** (more workers converts a slow run into an empty one).
+  are acceptable. Measured on GitHub Actions same day:
+    - old pace (400ms/4000ms/20s): ~9.5 min, **170/170 priced**, 47 429s
+    - fast pace (250ms/1500ms/8s): ~7.5 min, only **150/170 priced** (20
+      unresolved → N/A cells), 196 429s — too aggressive, loses data
+    - **current middle pace (350ms/2500ms/10s)** — chosen after the above
+      measurements; verify the next run stays near 100% priced before trusting
+      the numbers. **Keep the pool at 2 workers** (more workers converts a
+      slow run into an empty one).
 - Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`,
   `HISTORY_DAYS`. `STEAM_CURRENCY` defaults to `"3"` (EUR); set to `"1"` for USD.
   `COOLDOWN_MS` and `MAX_RUNTIME_MS` are constants in the script.

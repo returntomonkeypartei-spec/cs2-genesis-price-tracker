@@ -46,10 +46,10 @@ const BASE_URL = "https://steamcommunity.com/market/priceoverview/";
 // datacenter IPs are expected, so we recover quickly (short pauses, fast re-pace)
 // instead of stalling. The unresolved thresholds in main() still protect the
 // database when Steam genuinely refuses to serve us.
-const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 250); // ms between requests
-const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 1500);   // pacing cap when throttled
+const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 350); // ms between requests
+const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 2500);   // pacing cap when throttled
 const ROUNDS = 4;        // how many passes over unresolved names
-const COOLDOWN_MS = 8000; // pause between retry rounds (was 20s)
+const COOLDOWN_MS = 10000; // pause between retry rounds (was 20s)
 const MAX_RUNTIME_MS = 30 * 60 * 1000; // absolute safety cap only; normal runs are a few minutes
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
 const USER_AGENT =
