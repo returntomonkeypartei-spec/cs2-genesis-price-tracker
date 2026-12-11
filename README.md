@@ -5,33 +5,46 @@ A single-file, static webpage that displays **live prices** for all 17 skins in 
 
 Styled like a late-90s GeoCities / Windows 95 page.
 
-## Features
-
-- **Live data only** — no hardcoded prices; every displayed value comes from
-  [CSFloat's public market API](https://csfloat.com/api/v1) (`/market/items`, no auth key).
-- **Auto-refresh every 60 seconds** with a live countdown and a connected/disconnected status.
-- **Wear filter** — lowest ask across any wear, or a specific wear tier
-  (Factory New, Minimal Wear, Field-Tested, Well-Worn, Battle-Scarred).
-- **Δ 60s column** — up/down arrows computed purely from consecutive fetches.
-- **Scrolling ticker** of current lowest asks.
-
-## Run it
-
-No build step, no dependencies — just open it:
+## Architecture
 
 ```
-open index.html            # macOS
-xdg-open index.html        # Linux
+CSFloat public API ──(scripts/fetch_prices.js)──► data/prices.json  ◄──(GitHub Actions, every 15 min)
+                                                        │
+                                                        ▼  (re-read by the browser every 60 s)
+                                                 index.html (this page)
 ```
 
-…or serve it locally:
+- **`data/prices.json` is the single database.** The page displays *only* what is
+  in that file — no prices are hardcoded and the browser never calls the price
+  API directly.
+- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/15`) fetches
+  the [CSFloat public price-list API](https://csfloat.com/api/v1/listings/price-list),
+  writes the result to `data/prices.json` and commits it back to `main`. The
+  commit is skipped when nothing changed.
+- **`index.html`** re-fetches `data/prices.json` every 60 s and renders exactly
+  what it contains (lowest ask, listings, wear breakdown, delta vs. the previous
+  read).
+
+## Run the page
+
+No build step, no dependencies. Because the page loads its data with `fetch()`,
+serve it over HTTP (it will **not** work opened via `file://`):
 
 ```
 python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-> Note: prices come from a third-party API; if your network blocks it the page
-> shows a "CONNECTION LOST" status with a retry link.
+You can also deploy it as-is to GitHub Pages — it's one directory of static
+files, and Pages serves `data/prices.json` with the correct `Access-Control-Allow-Origin`
+for same-origin reads.
+
+## Regenerate the database manually
+
+```
+node scripts/fetch_prices.js        # needs internet; writes data/prices.json
+```
+
+Optional env overrides: `PRICE_LIST_URL` (source endpoint), `OUT_FILE` (target path).
 
 ## Not affiliated with Valve or CSFloat.

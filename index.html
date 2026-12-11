@@ -8,6 +8,8 @@
 /* ============================================================
    THE ULTIMATE GENESIS TERMINAL PRICE TRACKER
    Best viewed at 800x600 in Netscape Navigator 4.0
+   Data source: data/prices.json (maintained by the GitHub
+   Actions bot — see .github/workflows/fetch-prices.yml)
    ============================================================ */
 :root{
   --covert:#eb4b4b;
@@ -146,7 +148,7 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
 .chg{ font-size:11px; font-family:"Courier New",monospace; }
 .chg.up{ color:#0a0; } .chg.down{ color:#d00; } .chg.same{ color:#888; }
 
-.loading{ color:#c00; font-weight:bold; }
+.loading{ color:#c00; font-weight:bold; text-align:center; padding:20px; }
 .na{ color:#888; }
 
 /* --- hit counter --- */
@@ -172,7 +174,7 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
 <body>
 <div class="window">
   <div class="titlebar">
-    <span>&#9881; genesis_tracker.exe</span>
+    <span>&#9881; genesis_tracker.exe &mdash; db: prices.json</span>
     <span class="btns"><span>_</span><span>&#9633;</span><span>&#10005;</span></span>
   </div>
 
@@ -186,10 +188,10 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
       <option value="Well-Worn">Well-Worn</option>
       <option value="Battle-Scarred">Battle-Scarred</option>
     </select>
-    <button onclick="refresh()" style="border:2px outset #fff;background:#c0c0c0;font-family:Tahoma,sans-serif;font-size:11px;padding:2px 8px;">
-      &raquo; REFRESH NOW &laquo;</button>
+    <button onclick="loadDB()" style="border:2px outset #fff;background:#c0c0c0;font-family:Tahoma,sans-serif;font-size:11px;padding:2px 8px;">
+      &raquo; RE-READ DB &laquo;</button>
     <span class="spacer"></span>
-    <span>auto-refresh: <b>60s</b></span>
+    <span>db re-read: <b>60s</b> &middot; db updated by CI: <b>~15m</b></span>
   </div>
 
   <div class="content">
@@ -198,20 +200,20 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
       <span class="rainbow" id="headline"><span>G</span><span>E</span><span>N</span><span>E</span><span>S</span><span>I</span><span>S</span></span>
       <span class="star">&#9733;</span>
       <div style="font-size:14px;letter-spacing:0;font-family:Tahoma,sans-serif;">
-        <span class="blink" style="color:#f00;">*** LIVE PRICE TRACKER ***</span> &mdash; 17 community skins &mdash; Sealed Genesis Terminal
+        <span class="blink" style="color:#f00;">*** LIVE PRICE TRACKER ***</span> &mdash; Sealed Genesis Terminal &mdash; data from prices.json
       </div>
     </div>
 
     <div class="ticker">
       <marquee id="ticker" scrollamount="8" width="100%" direction="left">
-        WELCOME TO THE GENESIS TERMINAL TRACKER &mdash; CONNECTING TO PRICE FEED...
+        READING PRICE DATABASE (prices.json)...
       </marquee>
     </div>
 
     <div class="status">
       <span class="box"><span class="dot" id="conn"></span> <b id="connTxt">idle</b></span>
-      <span class="box">Last updated: <b id="lastUpd">never</b></span>
-      <span class="box">Next refresh in: <b id="countdown">--</b>s</span>
+      <span class="box">DB updated: <b id="dbUpd">never</b> (<span id="dbAge">--</span> old)</span>
+      <span class="box">Next re-read in: <b id="countdown">--</b>s</span>
       <span class="spacer"></span>
       <span style="margin-left:auto;">Visits: <span class="counter" id="hits">0000000</span></span>
     </div>
@@ -225,16 +227,19 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
           <th class="rarity">Wear</th>
           <th class="price">LOWEST&nbsp;ASK</th>
           <th class="listings">For Sale</th>
-          <th class="chg">&Delta; 60s</th>
+          <th class="chg">&Delta;</th>
         </tr>
       </thead>
-      <tbody id="rows"></tbody>
+      <tbody id="rows">
+        <tr><td colspan="7" class="loading">CONNECTING TO PRICE DATABASE (prices.json)...</td></tr>
+      </tbody>
     </table>
 
     <div class="footer">
       <div>
-        <b>This page displays live prices fetched from CSFloat &mdash; no static data.</b><br>
-        Prices are in USD &amp; refresh automatically every 60 seconds.
+        <b>All prices shown here come from <span style="font-family:monospace">data/prices.json</span> &mdash; no hard-coded values.</b><br>
+        The JSON database is refreshed every ~15 minutes by the repo's GitHub Actions bot; this page re-reads it every 60&nbsp;s.
+        Must be served over HTTP (GitHub Pages, a local server, &hellip;) &mdash; <span style="font-family:monospace">fetch()</span> does not work from <span style="font-family:monospace">file://</span>.
       </div>
       <div class="badges">
         <a href="#" onclick="return false;">[ BEST VIEWED IN 800x600 ]</a>
@@ -252,177 +257,169 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
 <script>
 "use strict";
 
-/* Exact Sealed Genesis Terminal (Genesis Collection) contents.
-   market_hash_name format used by CSFloat: "WEAPON | SkinName (Wear)". */
-const SKINS = [
-  { base:"M4A4 | Full Throttle",        rarity:"Covert",     color:"var(--covert)"     },
-  { base:"AK-47 | The Oligarch",        rarity:"Covert",     color:"var(--covert)"     },
-  { base:"AWP | Ice Coaled",            rarity:"Classified", color:"var(--classified)" },
-  { base:"MP7 | Smoking Kills",         rarity:"Classified", color:"var(--classified)" },
-  { base:"Glock-18 | Mirror Mosaic",    rarity:"Classified", color:"var(--classified)" },
-  { base:"Nova | Ocular",               rarity:"Restricted", color:"var(--restricted)" },
-  { base:"M4A1-S | Liquidation",        rarity:"Restricted", color:"var(--restricted)" },
-  { base:"Dual Berettas | Angel Eyes",  rarity:"Restricted", color:"var(--restricted)" },
-  { base:"MAC-10 | Cat Fight",          rarity:"Restricted", color:"var(--restricted)" },
-  { base:"UMP-45 | Continuum",          rarity:"Restricted", color:"var(--restricted)" },
-  { base:"SCAR-20 | Caged",            rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"AUG | Trigger Discipline",   rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"P2000 | Red Wing",            rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"MP9 | Broken Record",         rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"P250 | Bullfrog",             rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"MAG-7 | MAGnitude",           rarity:"Mil-Spec",   color:"var(--milspec)"    },
-  { base:"MP5-SD | Focus",              rarity:"Mil-Spec",   color:"var(--milspec)"    },
-];
-
-const WEARS = ["Factory New","Minimal Wear","Field-Tested","Well-Worn","Battle-Scarred"];
+/* ============================================================
+   DB-DRIVEN PRICE DISPLAY
+   Every value on this page is read from data/prices.json,
+   the file maintained by .github/workflows/fetch-prices.yml
+   (GitHub Actions, ~every 15 min). We re-read it every 60 s
+   and render exactly what it contains.
+   ============================================================ */
+const DB = "data/prices.json";
 const REFRESH_MS = 60000;
-const API = "https://api.csfloat.com/market/items";
 
-/* ---- build the static table rows once ---- */
-SKINS.forEach(s=>{ s.weaponShort = s.base.split(" |")[0]; });   // compute BEFORE rows
-const tbody = document.getElementById("rows");
-SKINS.forEach((s,i)=>{
-  const tr = document.createElement("tr");
-  tr.innerHTML =
-    `<td class="tile" style="background:${s.color}">${esc(s.weaponShort)}</td>`+
-    `<td><b>${esc(s.base)}</b></td>`+
-    `<td class="rarity" style="color:${s.color}">${s.rarity}</td>`+
-    `<td class="wear" id="wear-${i}">--</td>`+
-    `<td class="price" id="price-${i}"><span class="loading">LOADING...</span></td>`+
-    `<td class="listings" id="cnt-${i}"><span class="loading">...</span></td>`+
-    `<td class="chg" id="chg-${i}"><span class="na">--</span></td>`;
-  tbody.appendChild(tr);
-  s._i = i;
-});
+/* rarity -> CSS color */
+const RARITY_COLOR = {
+  "Covert":     "var(--covert)",
+  "Classified": "var(--classified)",
+  "Restricted": "var(--restricted)",
+  "Mil-Spec":   "var(--milspec)",
+};
 
-/* ---- state ---- */
-let latest = null;          // last parsed { mhn:{price,count} }
-let prevPrices = {};        // for change arrows
+let latest = null;       // last parsed database ({fetched_at, source, currency, prices[]})
+let prevPrices = {};     // { baseKey: price } for delta arrows across re-reads
 let countdown = null;
 
 function esc(x){ return String(x).replace(/[&<>"']/g,
   c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function fmt(p){ return (p==null || isNaN(p)) ? "N/A" : "$"+Number(p).toFixed(2); }
-function now(){
-  const d=new Date();
-  const p=n=>String(n).padStart(2,"0");
-  return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+function ageOf(iso){
+  if(!iso) return "--";
+  const ms = Date.now() - new Date(iso).getTime();
+  if(ms < 0 || isNaN(ms)) return "--";
+  const m = Math.round(ms/60000);
+  if(m < 60) return m + "m";
+  const h = Math.floor(m/60);
+  return h + "h " + (m%60) + "m";
 }
 
-/* ---- fetch (only fetched prices are ever displayed) ---- */
-async function fetchPrices(){
-  const r = await fetch(API, { headers:{ "Accept":"application/json" } });
-  if(!r.ok) throw new Error("HTTP "+r.status);
-  let j = await r.json();
-  const arr = Array.isArray(j) ? j : (j.items || j.data || []);
-  const byName = {};
-  for(const it of arr){
-    const mhn = it.market_hash_name;
-    if(!mhn) continue;
-    // price may be USD float; normalize to a number
-    let p = it.price;
-    if(p==null && it.price_micro){ p = it.price_micro/1e6; }
-    byName[mhn] = { price:p, count:(it.item_count ?? it.listings ?? it.quantity ?? null) };
+/* ---- resolve the entry for a base item under the current wear filter ---- */
+function resolveItem(item, wearSel){
+  if(!item) return null;
+  if(wearSel === "__any__"){
+    // use the DB's pre-computed lowest ask
+    if(item.lowest_ask == null) return null;
+    return { price:item.lowest_ask, count:item.for_sale_count, wear:item.lowest_ask_wear };
   }
-  return byName;
+  const w = (item.wears || []).find(x=>x.wear===wearSel);
+  return (w && w.price!=null) ? { price:w.price, count:w.count, wear:wearSel } : null;
 }
 
-function resolveItem(base, wear){
-  if(!latest) return null;
-  if(wear && wear!=="__any__"){
-    const e = latest[base+" ("+wear+")"];
-    if(e && (e.price!=null)) return { ...e, wear:wear };
-    return null;
-  }
-  // "__any__": lowest ask across all wears (cheapest = lowest price, but prefer one
-  // that actually has listings; if all tied, show the rarest-looking = smallest index)
-  let best=null;
-  for(const w of WEARS){
-    const e = latest[base+" ("+w+")"];
-    if(!e || e.price==null) continue;
-    if(best==null || e.price < best.price) best={ ...e, wear:w };
-  }
-  return best;
-}
-
-function render(){
-  const wear = document.getElementById("wear").value;
-  SKINS.forEach(s=>{
-    const e = resolveItem(s.base, wear);
-    const pEl = document.getElementById("price-"+s._i);
-    const cEl = document.getElementById("cnt-"+s._i);
-    const wEl = document.getElementById("wear-"+s._i);
-    const gEl = document.getElementById("chg-"+s._i);
-
-    wEl.textContent = (e && wear==="__any__") ? e.wear : (wear!=="__any__"?wear:"--");
-
-    if(!e || e.price==null){
-      pEl.innerHTML='<span class="na">N/A</span>';
-      cEl.innerHTML='<span class="na">--</span>';
-      gEl.innerHTML='<span class="na">--</span>';
-    } else {
-      pEl.textContent = fmt(e.price);
-      cEl.textContent = (e.count!=null)? e.count+" pcs" : "--";
-
-      // change vs. previous fetch, keyed on the *selected* wear filter so the
-      // "any = lowest ask" result stays comparable across polls
-      const key = s.base+" :: "+wear;
-      const prev = prevPrices[key];
-      if(prev!=null && prev!==e.price){
-        if(e.price < prev){ gEl.innerHTML='<span class="chg up">&#9660; cheaper</span>';}
-        else { gEl.innerHTML='<span class="chg down">&#9650; higher</span>';}
-      } else if(prev!=null){
-        gEl.innerHTML='<span class="chg same">&#9644; steady</span>';
-      } else {
-        gEl.innerHTML='<span class="chg same">--</span>';
-      }
-      prevPrices[key] = e.price;
-    }
-  });
-
-  document.getElementById("lastUpd").textContent = now();
-  const tick = document.getElementById("ticker");
-  tick.innerHTML = SKINS.map(s=>{
-    const e = resolveItem(s.base, wear);
-    return (e && e.price!=null)
-      ? `<b>${esc(s.base)}</b> ${fmt(e.price)} (${e.count!=null?e.count+" pcs":"--"})`
-      : `${esc(s.base)} n/a`;
-  }).join(" &nbsp;&bull;&nbsp; ") + " &nbsp;&bull;&nbsp; ";
-}
-
-async function refresh(){
+/* ---- read the database ---- */
+async function loadDB(){
   setConn(true);
   try{
-    const data = await fetchPrices();
-    // keep previous resolved prices for change detection before overwriting
-    latest = data;
+    // cache-bust so we actually pick up the newest committed JSON
+    const r = await fetch(DB + "?t=" + Date.now(), { headers:{ Accept:"application/json" } });
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if(!j || !Array.isArray(j.prices)) throw new Error("unexpected JSON shape");
+    latest = j;
     render();
-  } catch(err){
+  }catch(err){
     setConn(false, err);
+    showTableError(err);
   }
+}
+
+/* ---- render everything from `latest` (fetched data only) ---- */
+function render(){
+  const wearSel = document.getElementById("wear").value;
+  const tbody = document.getElementById("rows");
+  const items = (latest && Array.isArray(latest.prices)) ? latest.prices : [];
+
+  if(items.length === 0){
+    tbody.innerHTML = '<tr><td colspan="7" class="loading">'+
+      (latest ? "DATABASE IS EMPTY &mdash; no prices found." : "DATABASE EMPTY.") +
+      '</td></tr>';
+  } else {
+    tbody.innerHTML = "";
+    items.forEach((item, i)=>{
+      const base = item.market_hash_name_base;
+      const color = RARITY_COLOR[item.rarity] || "#888";
+      const weaponShort = base.split(" |")[0];
+      const e = resolveItem(item, wearSel);
+
+      // delta vs. previous re-read (fetched data only)
+      const key = base + " :: " + wearSel;
+      const prev = prevPrices[key];
+      let chg;
+      if(e && e.price!=null){
+        if(prev==null)      chg = '<span class="chg same">--</span>';
+        else if(e.price<prev) chg = '<span class="chg up">&#9660; lower</span>';
+        else if(e.price>prev)  chg = '<span class="chg down">&#9650; higher</span>';
+        else chg = '<span class="chg same">&#9644; steady</span>';
+        prevPrices[key] = e.price;
+      } else {
+        chg = '<span class="na">--</span>';
+      }
+
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        `<td class="tile" style="background:${color}">${esc(weaponShort)}</td>`+
+        `<td><b>${esc(base)}</b></td>`+
+        `<td class="rarity" style="color:${color}">${esc(item.rarity||"?")}</td>`+
+        `<td class="wear">${(wearSel!=="__any__" ? esc(wearSel) : esc(e && e.wear ? e.wear : "--"))}</td>`+
+        `<td class="price">${e && e.price!=null ? esc(fmt(e.price)) : '<span class="na">N/A</span>'}</td>`+
+        `<td class="listings">${(e && e.count!=null) ? esc(String(e.count)) + " pcs" : '<span class="na">--</span>'}</td>`+
+        `<td class="chg">${chg}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  /* status + ticker from the DB */
+  const updEl = document.getElementById("dbUpd");
+  const ageEl = document.getElementById("dbAge");
+  updEl.textContent = (latest && latest.fetched_at)
+    ? new Date(latest.fetched_at).toLocaleString()
+    : "unknown";
+  ageEl.textContent = ageOf(latest && latest.fetched_at);
+
+  document.getElementById("ticker").innerHTML =
+    (items.length
+      ? items.map(item=>{
+          const e = resolveItem(item, wearSel);
+          return e && e.price!=null
+            ? `<b>${esc(item.market_hash_name_base)}</b> ${esc(fmt(e.price))} (${(e.count!=null)?esc(String(e.count)):"--"})`
+            : `${esc(item.market_hash_name_base)} n/a`;
+        }).join(" &nbsp;&bull;&nbsp; ")
+      : "NO PRICES IN DATABASE YET") +
+    " &nbsp;&bull;&nbsp; ";
+}
+
+/* show an error row when the DB can't be read */
+function showTableError(err){
+  if(!latest) return;               // keep whatever we last rendered
+  const tbody = document.getElementById("rows");
+  const msg = err && err.message ? esc(err.message) : "unknown error";
+  tbody.insertAdjacentHTML("afterbegin",
+    `<tr><td colspan="7" class="loading">DB READ FAILED (${msg}) &mdash; showing last good data &mdash; `+
+    `<a href="#" onclick="loadDB();return false;">[ RETRY NOW ]</a></td></tr>`);
 }
 
 function setConn(on, err){
-  const d=document.getElementById("conn");
-  const t=document.getElementById("connTxt");
-  if(on){ d.classList.add("on"); t.innerHTML="<span style='color:#0a0'>CONNECTED</span> to CSFloat"; }
-  else  { d.classList.remove("on"); t.innerHTML="<span class='blink' style='color:#f00'>CONNECTION LOST</span> "+
-             (err?"("+esc(err.message||err)+")":"")+" &nbsp; <a href='#' onclick='refresh();return false;' style='font-weight:bold;'>[ RETRY ]</a>"; }
+  const d = document.getElementById("conn");
+  const t = document.getElementById("connTxt");
+  if(on){ d.classList.add("on"); t.innerHTML='<span style="color:#0a0">DB LINK OK</span>'; }
+  else{
+    d.classList.remove("on");
+    t.innerHTML = '<span class="blink" style="color:#f00">DB LINK LOST</span> '+
+      (err?" ("+esc(err.message||err)+") ":"")+
+      " &nbsp; <a href='#' onclick='loadDB();return false;' style='font-weight:bold;'>[ RETRY ]</a>";
+  }
 }
 
-/* ---- 60s refresh loop + countdown (countdown is the single trigger) ---- */
-function startTimer(){
-  clearInterval(countdown);
+/* ---- 60s re-read loop + countdown (countdown is the single trigger) ---- */
+(function startTimer(){
   let secs = Math.round(REFRESH_MS/1000);
   countdown = setInterval(()=>{
     secs--;
-    if(secs<=0){ secs = Math.round(REFRESH_MS/1000); refresh(); }
+    if(secs<=0){ secs = Math.round(REFRESH_MS/1000); loadDB(); }
     document.getElementById("countdown").textContent = String(secs).padStart(2,"0");
   }, 1000);
-}
+})();
 function onWearChange(){ if(latest) render(); }
 
-/* ---- hit counter (client-side) ---- */
+/* ---- hit counter (client-side nostalgia) ---- */
 (function(){
   let n = parseInt(localStorage.getItem("genesis_hits")||"13337",10)+1;
   localStorage.setItem("genesis_hits", String(n));
@@ -431,8 +428,7 @@ function onWearChange(){ if(latest) render(); }
 })();
 
 /* ---- go ---- */
-refresh();
-startTimer();
+loadDB();
 </script>
 </body>
 </html>
