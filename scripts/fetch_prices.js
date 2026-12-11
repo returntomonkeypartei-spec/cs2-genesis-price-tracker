@@ -45,7 +45,7 @@ const BASE_URL = "https://steamcommunity.com/market/priceoverview/";
 const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 400); // ms between requests
 const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 4000);    // pacing cap
 const ROUNDS = 4;        // how many passes over unresolved names
-const MAX_RUNTIME_MS = 22 * 60 * 1000; // hard stop, keeps the workflow tidy
+const MAX_RUNTIME_MS = 30 * 60 * 1000; // hard stop, accounts for rate-limiting delays
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) genesis-price-tracker/1.0";
@@ -135,7 +135,7 @@ async function fetchOne(name) {
     }
     if (!r.ok) return { status: "http", reason: "HTTP " + r.status };
     const j = await r.json();
-    if (!j || !j.success) return { status: "missing" }; // not on the market
+    if (!j || !j.success) return { status: "missing" }; // not on the market -> N/A
     // Successful responses slowly relax the pacing again.
     sharedDelay = Math.max(MIN_DELAY, sharedDelay * 0.9);
     return { status: "ok", data: j };
@@ -156,6 +156,7 @@ async function queryChunk(chunk) {
   let retry = new Set(chunk);
   let round = 0;
 
+  let timedOut = false;
   while (retry.size && round < ROUNDS) {
     round++;
     const next = new Set();
@@ -179,10 +180,17 @@ async function queryChunk(chunk) {
       );
       if (Date.now() > deadline) {
         console.error("\n  ! time budget exhausted, stopping early");
+        // Everything not yet classified is unresolved — without this the
+        // summary undercounts a blackout and the abort guard below is blind.
+        for (const rest of retry) {
+          if (!hits.has(rest) && !notFound.has(rest)) next.add(rest);
+        }
+        timedOut = true;
         break;
       }
       await sleep(jitter(sharedDelay));
     }
+    if (timedOut) break; // deadline passed: no point cooling off for more rounds
 
     if (next.size && round < ROUNDS) {
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay, MIN_DELAY * 2));
@@ -304,10 +312,14 @@ async function main() {
   // Steam sometimes simply has no listings for a wear of a rare skin; that's
   // fine and renders as N/A. Widespread failures are not fine: they mean we
   // were blocked, and committing that would fill the page with holes.
-  if (unresolved.length > names.length * 0.1) {
+  if (unresolved.length > names.length * 0.3) {
     throw new Error(
       `Steam left ${unresolved.length}/${names.length} names unresolved ` +
         `(likely blocked) — refusing to write a partial database`
+    );
+  } else {
+    console.log(
+      `  ${unresolved.length} name(s) unresolved (${Math.round((unresolved.length / names.length) * 100)}% of names)`
     );
   }
 

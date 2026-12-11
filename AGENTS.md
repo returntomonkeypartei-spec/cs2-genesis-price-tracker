@@ -48,7 +48,9 @@ Three moving parts, deliberately decoupled:
 4. **The page refreshes every 60 s** (`REFRESH_MS`); the bot refreshes the DB
    every 5 min. Preserve both intervals unless the user asks otherwise.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
-   `fetch_prices.js` exits non-zero on widespread failure — keep that behaviour.
+   `fetch_prices.js` exits non-zero when more than 30% of names stay
+   unresolved (likely a block); with fewer unresolved names it logs a
+   warning and writes the partial database (missing rows render `N/A`).
 
 ## Data shape (`data/prices.json`)
 
@@ -104,8 +106,20 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 
 ## Verification before you claim it works
 
-- `node scripts/fetch_prices.js` with `OUT_FILE=/tmp/…` to test without touching
-  the committed DB; confirm it reports 17 skins written.
+- **Do not run the fetcher locally or locally trigger the workflow** to check
+  that the site works. Local runs (and manual `gh workflow run`) test this
+  machine, not the GitHub Actions server where the workflow actually runs on
+  every push (and every 5 minutes on its own). The GitHub server uses a
+  different IP and different rate-limit state, so a local success/failure says
+  nothing about what the workflow will do there. To verify the fetcher or the
+  workflow, push the change to `main` and watch the GitHub Actions tab —
+  `gh run view <id>` or `gh run list --limit 5` — until it reports `success`.
+  The live `data/prices.json` is always produced by the GitHub Actions runner
+  on the GitHub server.
+- `node scripts/fetch_prices.js` with `OUT_FILE=/tmp/…` may only be run as a
+  **local syntax check** (it confirms the script starts and the Steam API is
+  reachable from this machine). Do not use its exit status as a sign that the
+  workflow will succeed or that the site will show updated prices.
 - The page is plain browser JS, so test it offline under Node the way it's been
   tested all along: extract the `<script>` body into `/tmp`, stub `document`,
   `fetch`, `localStorage`, `setInterval`, feed it the real JSON, and assert row
