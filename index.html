@@ -8,8 +8,9 @@
 /* ============================================================
    THE ULTIMATE GENESIS TERMINAL PRICE TRACKER
    Best viewed at 800x600 in Netscape Navigator 4.0
-   Data source: data/prices.json (maintained by the GitHub
-   Actions bot — see .github/workflows/fetch-prices.yml)
+   Data source: data/prices.json — the official Steam Community
+   Market, as scraped by scripts/fetch_prices.js (see
+   .github/workflows/fetch-prices.yml)
    ============================================================ */
 :root{
   --covert:#eb4b4b;
@@ -141,6 +142,7 @@ td.price{
   font-family:"Courier New",monospace; font-size:17px; font-weight:bold;
   text-align:right; min-width:120px;
 }
+td.price .med{ font-size:11px; font-weight:normal; color:#666; }
 td.listings{ text-align:center; font-size:11px; color:#333;
   font-family:"MS Sans Serif",Tahoma,sans-serif; min-width:70px; }
 td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
@@ -200,13 +202,13 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
       <span class="rainbow" id="headline"><span>G</span><span>E</span><span>N</span><span>E</span><span>S</span><span>I</span><span>S</span></span>
       <span class="star">&#9733;</span>
       <div style="font-size:14px;letter-spacing:0;font-family:Tahoma,sans-serif;">
-        <span class="blink" style="color:#f00;">*** LIVE PRICE TRACKER ***</span> &mdash; Sealed Genesis Terminal &mdash; data from prices.json
+        <span class="blink" style="color:#f00;">*** LIVE PRICE TRACKER ***</span> &mdash; Sealed Genesis Terminal &mdash; data from the Steam Community Market
       </div>
     </div>
 
     <div class="ticker">
       <marquee id="ticker" scrollamount="8" width="100%" direction="left">
-        READING PRICE DATABASE (prices.json)...
+        READING STEAM COMMUNITY MARKET DATABASE (prices.json)...
       </marquee>
     </div>
 
@@ -226,7 +228,7 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
           <th>Rarity</th>
           <th class="rarity">Wear</th>
           <th class="price">LOWEST&nbsp;ASK</th>
-          <th class="listings">For Sale</th>
+          <th class="listings">SOLD&nbsp;24H</th>
           <th class="chg">&Delta;</th>
         </tr>
       </thead>
@@ -237,7 +239,7 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
 
     <div class="footer">
       <div>
-        <b>All prices shown here come from <span style="font-family:monospace">data/prices.json</span> &mdash; no hard-coded values.</b><br>
+        <b>All prices shown here come from <span style="font-family:monospace">data/prices.json</span> (Steam Community Market) &mdash; no hard-coded values.</b><br>
         The JSON database is refreshed every ~15 minutes by the repo's GitHub Actions bot; this page re-reads it every 60&nbsp;s.
         Must be served over HTTP (GitHub Pages, a local server, &hellip;) &mdash; <span style="font-family:monospace">fetch()</span> does not work from <span style="font-family:monospace">file://</span>.
       </div>
@@ -249,7 +251,7 @@ td.wear{ font-size:11px; color:#444; text-align:center; min-width:96px;
         <a href="#" onclick="return false;">[ WEBRING ]</a>
         <a href="#" onclick="return false;">[ NEXT &raquo; ]</a>
       </div>
-      <div style="margin-top:8px;">&copy; 1998&ndash;<span id="yr"></span> Genesis Fan Terminal &middot; Not affiliated with Valve or CSFloat</div>
+      <div style="margin-top:8px;">&copy; 1998&ndash;<span id="yr"></span> Genesis Fan Terminal &middot; Not affiliated with Valve or the Steam Community Market</div>
     </div>
   </div>
 </div>
@@ -298,10 +300,17 @@ function resolveItem(item, wearSel){
   if(wearSel === "__any__"){
     // use the DB's pre-computed lowest ask
     if(item.lowest_ask == null) return null;
-    return { price:item.lowest_ask, count:item.for_sale_count, wear:item.lowest_ask_wear };
+    return {
+      price: item.lowest_ask,
+      median: item.lowest_ask_median,
+      volume: item.volume_24h,
+      wear: item.lowest_ask_wear,
+    };
   }
   const w = (item.wears || []).find(x=>x.wear===wearSel);
-  return (w && w.price!=null) ? { price:w.price, count:w.count, wear:wearSel } : null;
+  return (w && w.price!=null)
+    ? { price: w.price, median: w.median_price, volume: w.volume_24h, wear: wearSel }
+    : null;
 }
 
 /* ---- read the database ---- */
@@ -359,8 +368,9 @@ function render(){
         `<td><b>${esc(base)}</b></td>`+
         `<td class="rarity" style="color:${color}">${esc(item.rarity||"?")}</td>`+
         `<td class="wear">${(wearSel!=="__any__" ? esc(wearSel) : esc(e && e.wear ? e.wear : "--"))}</td>`+
-        `<td class="price">${e && e.price!=null ? esc(fmt(e.price)) : '<span class="na">N/A</span>'}</td>`+
-        `<td class="listings">${(e && e.count!=null) ? esc(String(e.count)) + " pcs" : '<span class="na">--</span>'}</td>`+
+        `<td class="price">${(e && e.price!=null ? esc(fmt(e.price)) : '<span class="na">N/A</span>')+
+          (e && e.median!=null ? '<div class="med">med '+esc(fmt(e.median))+'</div>' : '')}</td>`+
+        `<td class="listings">${(e && e.volume!=null) ? esc(String(e.volume)) : '<span class="na">--</span>'}</td>`+
         `<td class="chg">${chg}</td>`;
       tbody.appendChild(tr);
     });
@@ -379,7 +389,7 @@ function render(){
       ? items.map(item=>{
           const e = resolveItem(item, wearSel);
           return e && e.price!=null
-            ? `<b>${esc(item.market_hash_name_base)}</b> ${esc(fmt(e.price))} (${(e.count!=null)?esc(String(e.count)):"--"})`
+            ? `<b>${esc(item.market_hash_name_base)}</b> ${esc(fmt(e.price))} (sold&nbsp;${(e.volume!=null)?esc(String(e.volume)):"--"}&nbsp;24h)`
             : `${esc(item.market_hash_name_base)} n/a`;
         }).join(" &nbsp;&bull;&nbsp; ")
       : "NO PRICES IN DATABASE YET") +

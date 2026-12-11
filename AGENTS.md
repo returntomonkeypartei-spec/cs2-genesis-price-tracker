@@ -1,0 +1,145 @@
+# AGENTS.md — Genesis Terminal Price Tracker
+
+Working notes for anyone (human or agent) editing this repo. Read this before
+changing the page, the fetcher, or the workflows.
+
+## What this project is
+
+A single-file, late-90s (GeoCities / Windows 95) styled static webpage that shows
+current Steam Community Market prices for the 17 skins inside the CS2 **Sealed
+Genesis Terminal** (Genesis Collection, September 2025 "Show Off" update).
+
+Live site: https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/
+Repo: `returntomonkeypartei-spec/cs2-genesis-price-tracker` (public, branch `main`).
+
+## Architecture
+
+```
+Steam Community Market (priceoverview API, no key)
+        │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */15)
+        ▼
+data/prices.json  ── committed to main ──► GitHub Pages deploy workflow
+        │                                    (.github/workflows/deploy-pages.yml)
+        ▼
+index.html  — browser re-reads data/prices.json every 60 s
+```
+
+Three moving parts, deliberately decoupled:
+
+| File | Role |
+|---|---|
+| `scripts/fetch_prices.js` | The **only** thing that talks to an external price API. Writes `data/prices.json`. |
+| `index.html` | Reads `data/prices.json` and renders it. Never calls any price API. |
+| `.github/workflows/*` | `fetch-prices.yml` refreshes + commits the DB; `deploy-pages.yml` publishes on every push. |
+
+## Hard rules (from the user — do not violate)
+
+1. **Prices must always come from Steam Community Market**, not CSFloat or any
+   other aggregator. This was an explicit correction.
+2. **Display only fetched data.** No skin price may ever be hardcoded into
+   `index.html`. If a value is missing from the JSON, it renders `N/A` / `--`.
+   Static metadata that is *not* a price (the 17-skin list, rarity tiers) is fine
+   and lives in `skins.json` / the `RARITY` map.
+3. **Keep the 90s aesthetic.** Win95 gray `#c0c0c0` window chrome with
+   `outset`/`inset` borders, teal `#008080` dotted desktop, title bar with
+   `[_][□][✕]`, Comic Sans / MS Sans Serif, `<marquee>` ticker, blinking
+   "LIVE PRICE TRACKER", green-LED hit counter, `[BEST VIEWED IN 800x600]`
+   badges. Fixed ~960px width. New features must look native to that era.
+4. **The page refreshes every 60 s** (`REFRESH_MS`); the bot refreshes the DB
+   every 15 min. Preserve both intervals unless the user asks otherwise.
+5. A failing fetch must **fail the workflow**, never commit a broken database.
+   `fetch_prices.js` exits non-zero on widespread failure — keep that behaviour.
+
+## Data shape (`data/prices.json`)
+
+Generated file — **never hand-edit it**.
+
+```jsonc
+{
+  "fetched_at": "…ISO…",
+  "source": "https://steamcommunity.com/market/ (Steam Community Market)",
+  "currency": "USD",
+  "volume_note": "volume_24h = units sold … (not active listings)",
+  "prices": [
+    {
+      "market_hash_name_base": "M4A4 | Full Throttle",
+      "rarity": "Covert",
+      "lowest_ask": 12.34, "lowest_ask_cents": 1234,
+      "lowest_ask_wear": "Field-Tested",
+      "lowest_ask_median": 15.00, "volume_24h": 5,
+      "wears": [ { "wear": "Factory New", "price": …, "price_cents": …,
+                   "median_price": …, "volume_24h": … }, … ]
+    }
+  ]
+}
+```
+
+**Important semantic gotcha:** Steam's `volume` field is **24-hour units sold**,
+*not* the number of active listings (CSFloat's `quantity` was listings). The UI
+column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
+
+## The Steam API, and why the fetcher looks the way it does
+
+- Endpoint: `https://steamcommunity.com/market/priceoverview/?appid=730&currency=1&market_hash_name=<name>`
+  — public, **no key**, USD via `currency=1`.
+- Response: `{"success":true,"lowest_price":"$38.73","volume":"15","median_price":"$40.45"}`.
+  `{"success":true}` with no prices = item not listed.
+- Prices come back as **strings** (`"$1,234.56"`); `parseMoney()` handles that.
+- Market hash names append the wear in parens, and the wear set is exactly:
+  `Factory New, Minimal Wear, Field-Tested, Well-Worn, Battle-Scarred`.
+  Note **`Field-Tested`** — an earlier "Field New" typo silently produced all-N/A rows.
+- **Steam rate-limits hard from datacenter IPs (HTTP 429).** That is why the fetcher:
+  - queries all 85 names (17×5) **sequentially**, and
+  - uses adaptive backoff (`delay` doubles on 429, relaxes ×0.9 on success, capped by
+    `MAX_DELAY_MS`) plus up to `ROUNDS` retry passes with a 20 s cool-off, and
+  - aborts on a `MAX_RUNTIME_MS` budget.
+  A normal run logs a dozen-plus 429s and takes a few minutes. **This is expected —
+  do not "optimize" it by parallelizing; it just converts a slow run into an empty one.**
+- Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`.
+
+## Verification before you claim it works
+
+- `node scripts/fetch_prices.js` with `OUT_FILE=/tmp/…` to test without touching
+  the committed DB; confirm it reports 17 skins written.
+- The page is plain browser JS, so test it offline under Node the way it's been
+  tested all along: extract the `<script>` body into `/tmp`, stub `document`,
+  `fetch`, `localStorage`, `setInterval`, feed it the real JSON, and assert row
+  count, "DB LINK OK", the wear-filter path, and that no `undefined`/`NaN`/
+  `[object Object]` leaks into cells. Keep harness files in `/tmp`, not the repo.
+- After pushing, **actually check the deployment**: `gh run view <id>` for the
+  Pages workflow should be ✓, and
+  `curl -s https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/data/prices.json`
+  should show the new `source`. Don't report "done" from a successful push alone.
+- The page needs HTTP — opening `index.html` via `file://` breaks `fetch()`.
+  Locally: `python3 -m http.server 8000`.
+
+## Sandbox / git environment quirks (these all bit us once)
+
+- **No global git identity exists here.** Every commit and every rebase needs:
+  `git -c user.name="returntomonkeypartei-spec" -c user.email="returntomonkeypartei-spec@users.noreply.github.com" …`
+  A bare `git pull --rebase` fails mid-flight with "Committer identity unknown".
+- **Commit messages must end with** a blank line and:
+  `Co-Authored-By: Claude Code <noreply@anthropic.com>`
+  PR descriptions end with: `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
+- The remote is **HTTPS on purpose**. SSH hangs on the host-key prompt. Pushes
+  sometimes race the bot's own commits — rebase (with the `-c` identity above)
+  rather than force-pushing. Never force-push over a bot commit.
+- `gh` is authenticated with a PAT in `~/.config/gh/hosts.yml`. **Never print,
+  echo, or commit that token or that file.**
+- The bot commits as `github-actions[bot]`, and skips the commit if prices are
+  unchanged, so quiet history is normal.
+- Making the repo public, and any outward-facing publish, needs explicit user
+  confirmation. It was given for this repo; don't extend that to new repos or
+  visibility changes without asking again.
+- Treat on-disk changes to `data/prices.json` as legitimate bot output — current,
+  not something to revert.
+
+## Non-obvious domain detail
+
+"Genesis Terminal" is the community name for the container from the **Genesis
+Collection** (17 community weapon skins — no knives or gloves). The exact 17 and
+their rarities are in `skins.json` and the `RARITY` map in `fetch_prices.js`;
+that list was cross-referenced against multiple sources, so don't "fix" it from
+memory. Rarity tiers used: Covert (2), Classified (3), Restricted (5), Mil-Spec (7).
+
+## Not affiliated with Valve or Steam Community Market.
