@@ -16,7 +16,7 @@ Repo: `returntomonkeypartei-spec/cs2-genesis-price-tracker` (public, branch `mai
 
 ```
 Steam Community Market (priceoverview API, no key)
-        │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */15)
+        │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */5)
         ▼
 data/prices.json  ── committed to main ──► GitHub Pages deploy workflow
         │                                    (.github/workflows/deploy-pages.yml)
@@ -43,10 +43,10 @@ Three moving parts, deliberately decoupled:
 3. **Keep the 90s aesthetic.** Win95 gray `#c0c0c0` window chrome with
    `outset`/`inset` borders, teal `#008080` dotted desktop, title bar with
    `[_][□][✕]`, Comic Sans / MS Sans Serif, `<marquee>` ticker, blinking
-   "LIVE PRICE TRACKER", green-LED hit counter, `[BEST VIEWED IN 800x600]`
+   "LIVE PRICE TRACKER", `[BEST VIEWED IN 800x600]`
    badges. Fixed ~960px width. New features must look native to that era.
 4. **The page refreshes every 60 s** (`REFRESH_MS`); the bot refreshes the DB
-   every 15 min. Preserve both intervals unless the user asks otherwise.
+   every 5 min. Preserve both intervals unless the user asks otherwise.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
    `fetch_prices.js` exits non-zero on widespread failure — keep that behaviour.
 
@@ -80,8 +80,8 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 
 ## The Steam API, and why the fetcher looks the way it does
 
-- Endpoint: `https://steamcommunity.com/market/priceoverview/?appid=730&currency=1&market_hash_name=<name>`
-  — public, **no key**, USD via `currency=1`.
+- Endpoint: `https://steamcommunity.com/market/priceoverview/?appid=730&currency=3&market_hash_name=<name>`
+  — public, **no key**, EUR by default (`currency=3`); override with `STEAM_CURRENCY=1` for USD.
 - Response: `{"success":true,"lowest_price":"$38.73","volume":"15","median_price":"$40.45"}`.
   `{"success":true}` with no prices = item not listed.
 - Prices come back as **strings** (`"$1,234.56"`); `parseMoney()` handles that.
@@ -89,13 +89,18 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   `Factory New, Minimal Wear, Field-Tested, Well-Worn, Battle-Scarred`.
   Note **`Field-Tested`** — an earlier "Field New" typo silently produced all-N/A rows.
 - **Steam rate-limits hard from datacenter IPs (HTTP 429).** That is why the fetcher:
-  - queries all 85 names (17×5) **sequentially**, and
-  - uses adaptive backoff (`delay` doubles on 429, relaxes ×0.9 on success, capped by
-    `MAX_DELAY_MS`) plus up to `ROUNDS` retry passes with a 20 s cool-off, and
+  - queries all 170 names (17×5×2) with a **2-worker pool** — the list is split
+    in half and each worker queries its half **sequentially** (with retry rounds),
+    while a **shared 429 counter** makes one worker's throttle slow both workers
+    down, so the pair never hammers Steam while the other side is still cooling off;
+  - uses adaptive backoff (`sharedDelay` doubles on 429, relaxes ×0.9 on success,
+    capped by `MAX_DELAY_MS`) plus up to `ROUNDS` retry passes with a 20 s cool-off, and
   - aborts on a `MAX_RUNTIME_MS` budget.
-  A normal run logs a dozen-plus 429s and takes a few minutes. **This is expected —
-  do not "optimize" it by parallelizing; it just converts a slow run into an empty one.**
+  A normal run logs a dozen-plus 429s and takes ~3–4 min at 2 workers. **Keep the
+  per-chunk queries sequential — do not add more workers; that just converts a
+  slow run into an empty one.**
 - Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`.
+  `STEAM_CURRENCY` defaults to `"3"` (EUR); set `STEAM_CURRENCY=1` for USD.
 
 ## Verification before you claim it works
 

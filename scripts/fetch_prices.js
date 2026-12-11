@@ -5,16 +5,23 @@
  *
  * Data source: https://steamcommunity.com/market/priceoverview/
  *   - public endpoint, no API key
- *   - one request per (skin, wear) -> 17 skins x 5 wears = 85 requests
- *   - prices in USD (currency=1); Steam reports the lowest asking price,
+ *   - one request per (skin, wear), normal and StatTrak
+ *     -> 17 skins x 5 wears x 2 = 170 requests, fetched by a 2-worker pool
+ *   - prices in EUR by default (currency=3); Steam reports the lowest asking price,
  *     the 24h median sale price and the 24h sales volume (units sold,
  *     NOT the number of active listings).
  *
+ * This script also appends the run's lowest prices to data/history.json so the
+ * page can draw 30-day trend sparklines. History is thinned to at most one
+ * snapshot per hour and rolled off after HISTORY_DAYS.
+ *
  * Usage: node scripts/fetch_prices.js
- * Env:   OUT_FILE          - override the output path
+ * Env:   OUT_FILE          - override the prices output path
+ *        HISTORY_FILE      - override the history output path
  *        STEAM_CURRENCY    - Steam currency id (1 = USD, 3 = EUR, ...)
  *        REQUEST_DELAY_MS  - starting pause between requests (default 400)
  *        MAX_DELAY_MS      - cap for the adaptive backoff (default 4000)
+ *        HISTORY_DAYS      - how much history to keep (default 30)
  *
  * Exits non-zero when Steam leaves too many names unresolved or a skin ends
  * up with no prices at all, so the workflow fails and no broken database is
@@ -28,16 +35,22 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const SKINS = JSON.parse(fs.readFileSync(path.join(ROOT, "skins.json"), "utf8"));
 const OUT = process.env.OUT_FILE || path.join(ROOT, "data", "prices.json");
-const CURRENCY = process.env.STEAM_CURRENCY || "1"; // 1 = USD
+const HISTORY_OUT = process.env.HISTORY_FILE || path.join(ROOT, "data", "history.json");
+const CURRENCY = process.env.STEAM_CURRENCY || "3"; // 1 = USD, 3 = EUR — the user wants €; override with STEAM_CURRENCY=1 for USD
+const CURRENCY_LABEL =
+  CURRENCY === "1" ? "USD" : CURRENCY === "3" ? "EUR" : "steam_currency_" + CURRENCY;
+const CUR = CURRENCY === "3" ? "€" : CURRENCY === "1" ? "$" : "cur." + CURRENCY + " ";
 const BASE_URL = "https://steamcommunity.com/market/priceoverview/";
 
 const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 400); // ms between requests
 const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 4000);    // pacing cap
 const ROUNDS = 4;        // how many passes over unresolved names
-const MAX_RUNTIME_MS = 8 * 60 * 1000; // hard stop, keeps the workflow tidy
+const MAX_RUNTIME_MS = 22 * 60 * 1000; // hard stop, keeps the workflow tidy
+const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) genesis-price-tracker/1.0";
 
+/* Best condition first — the page stacks the columns in this exact order. */
 const WEARS = [
   "Factory New",
   "Minimal Wear",
@@ -46,8 +59,18 @@ const WEARS = [
   "Battle-Scarred",
 ];
 
+/*
+ * The StatTrak prefix must use the real trademark sign U+2122. The ASCII "TM"
+ * and the registered sign are different market hash names and silently return
+ * {"success":true} with no price, which looks like "nobody is selling".
+ */
+const STATTRAK_PREFIX = "StatTrak™ ";
+
 function mhn(base, wear) {
   return base + " (" + wear + ")";
+}
+function mhnSt(base, wear) {
+  return STATTRAK_PREFIX + base + " (" + wear + ")";
 }
 
 /* Steam returns prices as strings such as "$1,234.56" or "1,23 €". */
@@ -78,7 +101,13 @@ const jitter = (ms) => ms + Math.random() * ms * 0.3;
  * after a longer pause, which keeps a transient burst of throttling from
  * turning into a database full of holes.
  */
-let delay = MIN_DELAY;
+/*
+ * Shared state for the worker pool. Both workers run their own chunk of names
+ * sequentially, but they share ONE delay counter: when either worker gets a
+ * 429 both workers double their pause (and relax on success), so one worker
+ * never hammers Steam while the other is still throttled.
+ */
+let sharedDelay = MIN_DELAY;
 let requests = 0;
 let rateLimited = 0;
 const deadline = Date.now() + MAX_RUNTIME_MS;
@@ -100,25 +129,31 @@ async function fetchOne(name) {
     });
     if (r.status === 429) {
       rateLimited++;
-      delay = Math.min(MAX_DELAY, Math.max(delay * 2, MIN_DELAY * 2));
-      await sleep(jitter(delay * 3));
+      sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay * 2, MIN_DELAY * 2));
+      await sleep(jitter(sharedDelay * 3));
       return { status: "throttled" };
     }
     if (!r.ok) return { status: "http", reason: "HTTP " + r.status };
     const j = await r.json();
     if (!j || !j.success) return { status: "missing" }; // not on the market
     // Successful responses slowly relax the pacing again.
-    delay = Math.max(MIN_DELAY, delay * 0.9);
+    sharedDelay = Math.max(MIN_DELAY, sharedDelay * 0.9);
     return { status: "ok", data: j };
   } catch (err) {
     return { status: "error", reason: err && err.message ? err.message : String(err) };
   }
 }
 
-async function queryAll(names) {
+/*
+ * 2-worker pool: the name list is split in half and each worker queries its
+ * half sequentially (internally, with retry rounds) while the other worker
+ * runs in parallel. The delay counter is shared (see above), so a 429 on one
+ * side slows both down and a success relaxes both.
+ */
+async function queryChunk(chunk) {
   const hits = new Map(); // name -> parsed {price, median, volume}
   const notFound = new Set();
-  let retry = new Set(names);
+  let retry = new Set(chunk);
   let round = 0;
 
   while (retry.size && round < ROUNDS) {
@@ -140,17 +175,17 @@ async function queryAll(names) {
         next.add(name);
       }
       process.stdout.write(
-        `\r  round ${round}: ${i}/${retry.size} names (delay ${Math.round(delay)}ms)`
+        `\r  round ${round}: ${i}/${retry.size} names (delay ${Math.round(sharedDelay)}ms)`
       );
       if (Date.now() > deadline) {
         console.error("\n  ! time budget exhausted, stopping early");
         break;
       }
-      await sleep(jitter(delay));
+      await sleep(jitter(sharedDelay));
     }
 
     if (next.size && round < ROUNDS) {
-      delay = Math.min(MAX_DELAY, Math.max(delay, MIN_DELAY * 2));
+      sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay, MIN_DELAY * 2));
       console.log(`\n  ${next.size} name(s) throttled/failed; cooling off 20s before round ${round + 1}`);
       await sleep(20_000);
     }
@@ -160,16 +195,111 @@ async function queryAll(names) {
   return { hits, notFound, unresolved: [...retry] };
 }
 
-async function main() {
-  const names = [];
-  for (const base of SKINS) for (const wear of WEARS) names.push(mhn(base, wear));
+async function fetchPool(names) {
+  const chunkSize = Math.ceil(names.length / 2);
+  const chunks = [names.slice(0, chunkSize), names.slice(chunkSize)];
+  const [a, b] = await Promise.all(chunks.map((c) => queryChunk(c)));
+  const hits = new Map([...a.hits, ...b.hits]);
+  const notFound = new Set([...a.notFound, ...b.notFound]);
+  const unresolved = [...a.unresolved, ...b.unresolved];
+  return { hits, notFound, unresolved };
+}
 
-  const { hits: lookup, notFound, unresolved } = await queryAll(names);
+/*
+ * data/history.json — one snapshot per hourly window, 30 days deep. The bot runs
+ * every 5 minutes, so without thinning we would store twelve times the points for
+ * no extra shape on a 30-day chart.
+ */
+const HISTORY_MAX_POINTS = HISTORY_DAYS * 24;
+const HISTORY_WINDOW_MS = 60 * 60 * 1000; // keep at most one entry per hour
+
+function round2(n) {
+  return n == null ? null : Math.round(n * 100) / 100;
+}
+function lowestOf(arr) {
+  const v = arr.filter((n) => n != null);
+  return v.length ? Math.min(...v) : null;
+}
+
+function snapshotOf(now, prices, stPrices) {
+  const normal = {};
+  const st = {};
+  for (const p of prices) normal[p.market_hash_name_base] = round2(p.lowest_ask);
+  for (const p of stPrices) st[p.market_hash_name_base] = round2(p.st_lowest_ask);
+  return { ts: now.toISOString(), normal, st };
+}
+
+function loadHistory() {
+  try {
+    const j = JSON.parse(fs.readFileSync(HISTORY_OUT, "utf8"));
+    const entries = Array.isArray(j.entries) ? j.entries : [];
+    return entries.filter((e) => e && e.ts && (e.normal || e.st));
+  } catch (err) {
+    if (err.code !== "ENOENT") {
+      console.warn("  ! existing history unreadable, starting a fresh one:", err.message);
+    }
+    return [];
+  }
+}
+
+function appendSnapshot(history, snapshot, pruneBeforeMs) {
+  history.push(snapshot);
+  history.sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const cutoff = new Date(pruneBeforeMs).toISOString();
+  history = history.filter((e) => e.ts >= cutoff);
+
+  const thinned = [];
+  for (const e of history) {
+    const last = thinned[thinned.length - 1];
+    if (last && new Date(e.ts) - new Date(last.ts) < HISTORY_WINDOW_MS) {
+      thinned[thinned.length - 1] = e; // same hour: the newer reading wins
+    } else {
+      thinned.push(e);
+    }
+  }
+  return thinned.slice(-HISTORY_MAX_POINTS);
+}
+
+function writeHistory(now, prices, stPrices) {
+  const history = appendSnapshot(loadHistory(), snapshotOf(now, prices, stPrices),
+    now.getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
+  const out = {
+    updated_at: now.toISOString(),
+    days: HISTORY_DAYS,
+    window_hours: 1,
+    note:
+      "lowest ask per skin (" + CURRENCY_LABEL + "), at most one snapshot per hour; " +
+      "normal = unmarked, st = StatTrak™",
+    entries: history,
+  };
+  fs.mkdirSync(path.dirname(HISTORY_OUT), { recursive: true });
+  fs.writeFileSync(HISTORY_OUT, JSON.stringify(out, null, 2) + "\n");
+  return history.length;
+}
+
+async function main() {
+  const started = new Date();
+
+  const names = [];
+  for (const base of SKINS) {
+    for (const wear of WEARS) {
+      names.push(mhn(base, wear));
+      names.push(mhnSt(base, wear));
+    }
+  }
+
+  const { hits: lookup, notFound, unresolved } = await fetchPool(names);
   console.log(
     `  queried ${names.length} names -> ${lookup.size} priced, ` +
       `${notFound.size} not on market, ${unresolved.length} unresolved, ` +
       `${requests} HTTP requests, ${rateLimited} rate-limits`
   );
+  if (notFound.size) {
+    console.log(
+      `  ${notFound.size} name(s) have no live listing right now: ` +
+        [...notFound].slice(0, 6).join(", ") + (notFound.size > 6 ? ", ..." : "")
+    );
+  }
 
   // Steam sometimes simply has no listings for a wear of a rare skin; that's
   // fine and renders as N/A. Widespread failures are not fine: they mean we
@@ -181,9 +311,10 @@ async function main() {
     );
   }
 
-  const prices = SKINS.map((base) => {
-    const wears = WEARS.map((wear) => {
-      const e = lookup.get(mhn(base, wear));
+  // One per-wear record per name; `toName` picks the normal or StatTrak variant.
+  function wearRows(base, toName) {
+    return WEARS.map((wear) => {
+      const e = lookup.get(toName(base, wear));
       const price = e ? e.price : null;
       return {
         wear,
@@ -193,9 +324,20 @@ async function main() {
         volume_24h: e ? e.volume : null,
       };
     });
-    // Lowest ask across any wear (only among wears that actually have a price).
+  }
+
+  // Lowest ask across any wear that actually has a price. Ties resolve to the
+  // best condition, because WEARS is ordered best-first and Array#sort is stable.
+  function lowestRow(wears) {
     const priced = wears.filter((w) => w.price != null);
-    const best = [...priced].sort((a, b) => a.price - b.price)[0] || null;
+    return [...priced].sort((a, b) => a.price - b.price)[0] || null;
+  }
+
+  const prices = SKINS.map((base) => {
+    const wears = wearRows(base, mhn);
+    const st_wears = wearRows(base, mhnSt);
+    const best = lowestRow(wears);
+    const stBest = lowestRow(st_wears);
 
     return {
       market_hash_name_base: base,
@@ -206,8 +348,19 @@ async function main() {
       lowest_ask_median: best ? best.median_price : null,
       volume_24h: best ? best.volume_24h : null,
       wears,
+      st_lowest_ask: stBest ? stBest.price : null,
+      st_lowest_ask_cents: stBest ? stBest.price_cents : null,
+      st_lowest_ask_wear: stBest ? stBest.wear : null,
+      st_lowest_ask_median: stBest ? stBest.median_price : null,
+      st_volume_24h: stBest ? stBest.volume_24h : null,
+      st_wears,
     };
   });
+
+  const stPrices = prices.map((p) => ({
+    market_hash_name_base: p.market_hash_name_base,
+    st_lowest_ask: p.st_lowest_ask,
+  }));
 
   const missing = prices.filter((p) => p.lowest_ask == null);
   if (missing.length) {
@@ -218,24 +371,58 @@ async function main() {
     );
   }
 
+  /*
+   * StatTrak tolerance: some low-liquidity Genesis skins genuinely have no ST
+   * listing at all, and one skin losing its only ST listing between runs is
+   * normal market noise. A whole batch going dark is the signature of a broken
+   * StatTrak name, so that fails loudly instead of shipping an empty column.
+   */
+  const stMissing = prices.filter((p) => p.st_lowest_ask == null);
+  if (stMissing.length > prices.length * 0.25) {
+    throw new Error(
+      "no StatTrak prices for " + stMissing.length + "/" + prices.length +
+        " skins (over a quarter) — the StatTrak™ names are likely wrong; " +
+        "refusing to write a half-empty database"
+    );
+  }
+  if (stMissing.length) {
+    console.log(
+      "  " + stMissing.length + " skin(s) currently have no StatTrak listing: " +
+        stMissing.map((m) => m.market_hash_name_base).join(", ")
+    );
+  }
+
   const out = {
     fetched_at: new Date().toISOString(),
     source: "https://steamcommunity.com/market/ (Steam Community Market)",
-    currency: CURRENCY === "1" ? "USD" : "steam_currency_" + CURRENCY,
+    currency: CURRENCY_LABEL,
     volume_note:
       "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
+    st_note:
+      "the st_ fields use StatTrak™ skins; the ™ must be U+2122 or the query returns nothing",
     prices,
   };
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
 
+  const historyCount = writeHistory(started, prices, stPrices);
+
   const cheap = [...prices].sort((a, b) => a.lowest_ask - b.lowest_ask)[0];
   const dear = [...prices].sort((a, b) => b.lowest_ask - a.lowest_ask)[0];
+  const stCheap = prices
+    .filter((p) => p.st_lowest_ask != null)
+    .sort((a, b) => a.st_lowest_ask - b.st_lowest_ask)[0];
   console.log(
-    `Wrote ${prices.length} skins (${prices.length} with prices) to ${OUT}` +
-      ` · cheapest: ${cheap.market_hash_name_base} $${cheap.lowest_ask.toFixed(2)}` +
-      ` · dearest: ${dear.market_hash_name_base} $${dear.lowest_ask.toFixed(2)}`
+    `Wrote ${prices.length} skins to ${OUT}` +
+      ` · cheapest: ${cheap.market_hash_name_base} ${CUR}${cheap.lowest_ask.toFixed(2)}` +
+      ` · dearest: ${dear.market_hash_name_base} ${CUR}${dear.lowest_ask.toFixed(2)}` +
+      (stCheap
+        ? ` · cheapest ST: ${stCheap.market_hash_name_base} ${CUR}${stCheap.st_lowest_ask.toFixed(2)}`
+        : " · no StatTrak listings this run")
+  );
+  console.log(
+    `Appended ${HISTORY_OUT} (${historyCount} snapshot(s) kept, ${HISTORY_DAYS}d window)`
   );
 }
 

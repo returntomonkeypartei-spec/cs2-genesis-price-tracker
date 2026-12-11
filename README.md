@@ -1,40 +1,47 @@
 # CS2 Genesis Terminal — Live Price Tracker
 
-A single-file, static webpage that displays **live prices** for all 17 skins in the
+A single-file, static webpage that displays **live prices (in EUR)** for all 17 skins in the
 **Sealed Genesis Terminal** (Genesis Collection, CS2 — September 2025 update).
 
 Styled like a late-90s GeoCities / Windows 95 page.
+
+- **Live site:** <https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/>
+- **Repository:** <https://github.com/returntomonkeypartei-spec/cs2-genesis-price-tracker>
 
 ## Architecture
 
 ```
 Steam Community Market priceoverview API (no key)
-        │  scripts/fetch_prices.js (GitHub Actions, every 15 min)
+        │  scripts/fetch_prices.js (GitHub Actions, every 5 min)
         ▼
-data/prices.json  ── committed to main ──► GitHub Pages deploy workflow
-        │                                    (.github/workflows/deploy-pages.yml)
+data/prices.json + data/history.json  ── committed to main ──► GitHub Pages deploy workflow
+        │                                                      (.github/workflows/deploy-pages.yml)
         ▼
 index.html  — browser re-reads the database every 60 s
 ```
 
-- **`data/prices.json` is the single database.** The page displays *only* what is
-  in that file — no prices are hardcoded and the browser never calls the price
-  API directly.
+- **`data/prices.json` + `data/history.json` are the databases.** The page
+  displays *only* what is in those files — no prices are hardcoded and the
+  browser never calls the price API directly. `history.json` is a 30-day
+  snapshot log (one entry per hourly window, capped at 30×24 points) of the
+  lowest normal and StatTrak™ ask per skin, used for the TREND 30D sparklines.
 - **`scripts/fetch_prices.js`** queries the official
-  [Steam Community Market `priceoverview` endpoint](https://steamcommunity.com/market/priceoverview/?appid=730&currency=1&market_hash_name=)
-  — public, no API key, USD via `currency=1`. It fans out to all
-  **85 market hash names (17 skins × 5 wears)** and requests them **sequentially**
-  with **adaptive 429 backoff** (the delay doubles on each rate-limit, relaxes on
-  success, and capped by `MAX_DELAY_MS`; unresolved names are retried in later
-  rounds after a cool-off). Steam throttles hard from datacenter IPs, so a normal
-  run logs a dozen-plus 429s and takes a few minutes — that is expected.
-- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/15`) runs the
-  fetcher, writes the result to `data/prices.json` and commits it back to `main`.
-  The commit is skipped when nothing changed, and a run that leaves too many
-  names unresolved **fails the workflow** so no broken database is ever committed.
-- **`index.html`** re-fetches `data/prices.json` every 60 s and renders exactly
-  what it contains (lowest ask, 24h median, sold-24h units, wear breakdown, delta
-  vs. the previous read).
+  [Steam Community Market `priceoverview` endpoint](https://steamcommunity.com/market/priceoverview/?appid=730&currency=3&market_hash_name=)
+  — public, no API key, EUR by default (`currency=3`). It fans out to all
+  **170 market hash names (17 skins × 5 wears × 2)** and requests them with a
+  **2-worker pool** (each worker queries its half sequentially with retry rounds,
+  sharing a single 429 counter). This reduces a ~5–8 min run to ~3–4 min on typical
+  429 behaviour.
+- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/5`) runs the
+  fetcher, appends a price snapshot to `data/history.json`, and commits both
+  files back to `main`. The commit is skipped when nothing changed, and a run
+  that leaves too many names unresolved **fails the workflow** so no broken
+  database is ever committed.
+- **`index.html`** re-fetches the databases every 60 s and renders exactly what
+  they contain: per weapon, two stacked condition columns (LOWEST PRICE and
+  STATTRAK™, all 5 wears best-on-top, cheapest priced condition highlighted)
+  plus a TREND 30D column with 30-day sparklines for the normal and StatTrak™
+  lowest asks (green / orange), and 24h volume.
 
   Note: `volume_24h` in the database is **units sold on the Steam market in the
   last 24 hours — not the number of active listings.** The page labels that

@@ -1,14 +1,14 @@
 name: Fetch Genesis prices
 
-# Updates data/prices.json with the current CS2 Genesis Terminal skin prices
-# (sourced from the CSFloat public market API) and pushes the result back to the
-# main branch. The commit is skipped if prices haven't changed, so the history
-# stays quiet when nothing moves.
+# Refreshes data/prices.json and data/history.json from the Steam Community
+# Market and pushes the result back to the main branch. The commit is skipped if
+# neither file changed, so the history stays quiet when nothing moves.
 
 on:
   schedule:
-    # Runs ~every 15 minutes.
-    - cron: "*/15 * * * *"
+    # 5-minute interval; a full 170-name run with 2 workers takes ~3-4 min,
+    # leaving ~1 min buffer. Tightest safe interval on the free tier.
+    - cron: "*/5 * * * *"
   # Manual trigger from the Actions tab:
   workflow_dispatch: {}
 
@@ -32,17 +32,19 @@ jobs:
 
       - name: Show what changed
         run: |
-          git --no-pager diff -- data/prices.json || true
+          git --no-pager diff -- data/prices.json data/history.json || true
 
       - name: Commit & push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet data/prices.json; then
-            echo "Prices unchanged; skipping commit."
+          # history.json is appended even when prices are unchanged (the 60s
+          # refresh needs a fresh point), so diff both files before skipping.
+          if git diff --quiet data/prices.json data/history.json; then
+            echo "Prices and history unchanged; skipping commit."
             exit 0
           fi
-          git add data/prices.json
-          git commit -m "Update Genesis prices ($(date -u +%Y-%m-%dT%H:%M:%SZ))
+          git add data/prices.json data/history.json
+          git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
           git push
