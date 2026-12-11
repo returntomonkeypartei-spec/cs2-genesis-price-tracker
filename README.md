@@ -35,9 +35,18 @@ python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-You can also deploy it as-is to GitHub Pages — it's one directory of static
-files, and Pages serves `data/prices.json` with the correct `Access-Control-Allow-Origin`
-for same-origin reads.
+The repository includes `.github/workflows/deploy-pages.yml`, which automatically
+publishes the site to GitHub Pages whenever `main` changes. That means each new
+price-database commit is deployed automatically. It can also be started manually
+from the Actions tab.
+
+After the first successful deployment, the site is available at:
+
+```
+https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/
+```
+
+Pages serves `data/prices.json` with the correct same-origin access for the browser.
 
 ## Regenerate the database manually
 
