@@ -21,7 +21,7 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const SKINS = JSON.parse(fs.readFileSync(path.join(ROOT, "skins.json"), "utf8"));
 const OUT = process.env.OUT_FILE || path.join(ROOT, "data", "prices.json");
-const API = process.env.PRICE_LIST_URL || "https://api.csfloat.com/market/items";
+const API = process.env.PRICE_LIST_URL || "https://csfloat.com/api/v1/listings/price-list";
 
 const WEARS = [
   "Factory New",
@@ -52,27 +52,20 @@ async function main() {
     throw new Error("price source returned HTTP " + res.status);
   }
   const body = await res.json();
-  const arr = Array.isArray(body) ? body : body.items || body.data || [];
+  // CSFloat price-list returns a flat array of {market_hash_name, quantity, min_price}
+  const arr = Array.isArray(body) ? body : [];
 
   // Build a lookup: market_hash_name -> { price, count }
   const lookup = new Map();
   for (const it of arr) {
     const name = it.market_hash_name;
     if (!name) continue;
-    let price = num(it.price);
-    if (price == null && it.price_micro != null) {
-      price = num(it.price_micro / 1e6);
-    }
-    if (price == null) continue;
-    const count = it.item_count ?? it.listings ?? it.quantity ?? null;
-    // Keep the lowest ask seen for this exact mhn.
-    const prev = lookup.get(name);
-    if (prev && prev.price != null && price < prev.price) {
-      prev.price = price;
-      if (count != null) prev.count = count;
-    } else {
-      lookup.set(name, { price, count });
-    }
+    // min_price is in integer minor units (cents)
+    const price = it.min_price != null ? it.min_price / 100 : null;
+    const count = it.quantity ?? null;
+
+    // Price-list is already deduplicated by lowest ask for each mhn.
+    lookup.set(name, { price, count });
   }
 
   const prices = SKINS.map((base) => {
