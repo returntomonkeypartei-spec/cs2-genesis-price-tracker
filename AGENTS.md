@@ -53,6 +53,12 @@ Three moving parts, deliberately decoupled:
    that outlasts the interval simply makes that tick get skipped, which is
    acceptable. Preserve the 60 s page refresh; adjust the cron only if the
    user asks.
+   **GitHub's scheduler itself delays or skips `schedule` runs after a busy
+   stretch of repo activity** (observed 2026-12-11: the 18:00/18:10 UTC ticks
+   never fired while pushes/manual runs kept landing). That is platform
+   behavior, not a config bug — do not "fix" it by adding triggers; for a
+   guaranteed refresh use `workflow_dispatch`, and don't chase a missing tick
+   as an incident.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
    `fetch_prices.js` exits non-zero when more than 30% of names stay
    unresolved (likely a block); with fewer unresolved names it logs a
