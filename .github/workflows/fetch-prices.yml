@@ -28,6 +28,8 @@ jobs:
           node-version: "20"
 
       - name: Fetch prices
+        env:
+          STEAM_CURRENCY: "3"
         run: node scripts/fetch_prices.js
 
       - name: Show what changed

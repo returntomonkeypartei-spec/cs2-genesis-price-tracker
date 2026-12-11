@@ -360,7 +360,10 @@ let countdown = null;
 
 function esc(x){ return String(x).replace(/[&<>"']/g,
   c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c])); }
-function fmt(p){ return (p==null || isNaN(Number(p))) ? "N/A" : "$"+Number(p).toFixed(2); }
+function fmt(p){
+  const c = (latest && latest.currency === "EUR") ? "€" : "$";
+  return (p==null || isNaN(Number(p))) ? "N/A" : c + Number(p).toFixed(2);
+}
 function money(p){ return (p!=null && isFinite(p)) ? fmt(p) : "--"; }
 function num(v){ return (v!=null && isFinite(v)) ? v : null; }
 function ageOf(iso){
