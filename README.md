@@ -76,7 +76,8 @@ Pages serves `data/prices.json` with the correct same-origin access for the brow
 node scripts/fetch_prices.js        # needs internet; writes data/prices.json
 ```
 
-Optional env overrides: `STEAM_CURRENCY` (Steam currency id, `1` = USD),
+Optional env overrides: `STEAM_CURRENCY` (Steam currency id, defaults to `3` = EUR;
+set `1` for USD),
 `REQUEST_DELAY_MS` (starting pause between requests, default 400),
 `MAX_DELAY_MS` (cap for the adaptive backoff, default 4000),
 and `OUT_FILE` (target path — use a `/tmp` path to test without touching the
