@@ -14,6 +14,8 @@ on:
 
 permissions:
   contents: write
+  # allows the "Publish site" step to dispatch the Pages workflow via API
+  actions: write
 
 jobs:
   fetch:
@@ -50,3 +52,16 @@ jobs:
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
           git push
+
+      # Publish the site after every fetch run, even when the commit above was
+      # skipped (prices unchanged). A push-triggered Pages run also fires when
+      # something was committed, so both runs may start; the Pages workflow's
+      # "cancel-in-progress" concurrency group dedupes them.
+      - name: Publish site
+        run: |
+          curl -sS -f -o /dev/null \
+            -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" \
+            -d '{"ref": "main"}'

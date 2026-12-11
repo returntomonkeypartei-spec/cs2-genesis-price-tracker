@@ -19,7 +19,7 @@ Steam Community Market (priceoverview API, no key)
         │  scripts/fetch_prices.js   (.github/workflows/fetch-prices.yml, cron */5)
         ▼
 data/prices.json  ── committed to main ──► GitHub Pages deploy workflow
-        │                                    (.github/workflows/deploy-pages.yml)
+        │                       + "Publish site" step dispatches it   (.github/workflows/deploy-pages.yml)
         ▼
 index.html  — browser re-reads data/prices.json every 60 s
 ```
@@ -30,7 +30,7 @@ Three moving parts, deliberately decoupled:
 |---|---|
 | `scripts/fetch_prices.js` | The **only** thing that talks to an external price API. Writes `data/prices.json`. |
 | `index.html` | Reads `data/prices.json` and renders it. Never calls any price API. |
-| `.github/workflows/*` | `fetch-prices.yml` refreshes + commits the DB; `deploy-pages.yml` publishes on every push. |
+| `.github/workflows/*` | `fetch-prices.yml` refreshes + commits the DB, then **always** publishes the site: a "Publish site" step dispatches `deploy-pages.yml` via the `workflow_dispatch` API (POST `…/actions/workflows/deploy-pages.yml/dispatches`, needs `actions: write`). The dispatch fires even when the commit was skipped (prices unchanged), so the site is republished after *every* fetch run, not just pushed ones. A push that does commit also triggers the Pages workflow on its own; both runs may start, and the Pages workflow's `cancel-in-progress` concurrency group dedupes them. |
 
 ## Hard rules (from the user — do not violate)
 
