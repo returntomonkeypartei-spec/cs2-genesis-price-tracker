@@ -110,10 +110,13 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
     - old pace (400ms/4000ms/20s): ~9.5 min, **170/170 priced**, 47 429s
     - fast pace (250ms/1500ms/8s): ~7.5 min, only **150/170 priced** (20
       unresolved → N/A cells), 196 429s — too aggressive, loses data
-    - **current middle pace (350ms/2500ms/10s)** — chosen after the above
-      measurements; verify the next run stays near 100% priced before trusting
-      the numbers. **Keep the pool at 2 workers** (more workers converts a
-      slow run into an empty one).
+    - middle pace (350ms/2500ms/10s), measured 2026-12-11: **~8.5 min,
+      160/170 priced (10 unresolved → N/A cells), 131 429s**. Unresolved
+      names are re-queried on the *next* run (all 170 names are fetched
+      every time), so transient gaps self-heal within one or two cycles.
+      **Keep the pool at 2 workers** (more workers converts a slow run
+      into an empty one). The speed/coverage trade-off above is the
+      reason the 5-min cron is a soft target, not a guarantee.
 - Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`,
   `HISTORY_DAYS`. `STEAM_CURRENCY` defaults to `"3"` (EUR); set to `"1"` for USD.
   `COOLDOWN_MS` and `MAX_RUNTIME_MS` are constants in the script.
