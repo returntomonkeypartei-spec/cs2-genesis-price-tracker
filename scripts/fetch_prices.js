@@ -320,7 +320,16 @@ function writeHistory(now, prices, stPrices) {
 function loadPrevPrices() {
   try {
     const j = JSON.parse(fs.readFileSync(OUT, "utf8"));
-    if (j && Array.isArray(j.prices)) return j;
+    if (j && Array.isArray(j.prices)) {
+      if (j.currency && j.currency !== CURRENCY_LABEL) {
+        console.warn(
+          "  ! previous prices DB is " + j.currency + " but this run is " +
+            CURRENCY_LABEL + "; no stale carry-forward (mixing currencies would be wrong)"
+        );
+        return null;
+      }
+      return j;
+    }
   } catch (err) {
     if (err.code !== "ENOENT") {
       console.warn("  ! previous prices DB unreadable; no stale carry-forward:", err.message);
@@ -511,7 +520,10 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
 
-  const historyCount = writeHistory(started, prices, stPrices);
+  // Stamp the snapshot with when the run FINISHED, not when it started — the
+  // prices reflect the end of the run, and on a long (throttled) run the two
+  // can differ by minutes.
+  const historyCount = writeHistory(new Date(), prices, stPrices);
 
   const cheap = [...prices].sort((a, b) => a.lowest_ask - b.lowest_ask)[0];
   const dear = [...prices].sort((a, b) => b.lowest_ask - a.lowest_ask)[0];
