@@ -12,7 +12,7 @@ Styled like a late-90s GeoCities / Windows 95 page.
 
 ```
 Steam Community Market priceoverview API (no key)
-        │  scripts/fetch_prices.js (GitHub Actions, every 5 min)
+        │  scripts/fetch_prices.js (GitHub Actions, every 10 min)
         ▼
 data/prices.json + data/history.json  ── committed to main ──► GitHub Pages deploy workflow
         │                                                      (.github/workflows/deploy-pages.yml)
@@ -32,7 +32,7 @@ index.html  — browser re-reads the database every 60 s
   **2-worker pool** (each worker queries its half sequentially with retry rounds,
   sharing a single 429 counter). This reduces a ~5–8 min run to ~3–4 min on typical
   429 behaviour.
-- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/5`) runs the
+- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) runs the
   fetcher, appends a price snapshot to `data/history.json`, and commits both
   files back to `main`. The commit is skipped when nothing changed, and a run
   that leaves too many names unresolved **fails the workflow** so no broken
