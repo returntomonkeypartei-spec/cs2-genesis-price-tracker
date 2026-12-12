@@ -1,24 +1,49 @@
-name: Fetch Genesis prices
+# EXPERIMENTAL — feat/fetch-caching-wrapper branch only. Do NOT merge as-is.
+#
+# This workflow runs scripts/fetch_prices_cached.js — main's fetcher with a
+# persistent TTL cache (scripts/price_cache.js, default 4 h) wired in front
+# of every upstream request, so that on an every-10-minute schedule the
+# overwhelming majority of names cost zero Steam calls. See
+# docs/experimental-caching-wrapper.md for rationale and success criteria.
+#
+# Differences from main's fetch-prices.yml, and why:
+#   - NO `schedule` trigger. This branch must not compete with main's bot
+#     cron (*/10): two bots refreshing the same cache neighbourhood at
+#     staggered offsets would pollute the experiment's upstream-call
+#     counting. This workflow is manual-only.
+#   - NO "Publish site" step. The main-branch deploy-pages workflow is the
+#     single publisher for the live site; this experimental branch must not
+#     republish it.
+#   - Commits land on THIS branch only (github-actions[bot]), so the
+#     experiment's data history is isolated from main.
+#   - The cache file lives on the runner's ephemeral disk by default
+#     (.price_cache.json, gitignored) and starts cold every run on
+#     GitHub-hosted runners. The self-hosted path (a persistent volume or
+#     a caching wrapper service on a residential IP) is where the variant's
+#     full payoff is realized; the docs cover both configurations.
+#
+# Success metric (per AGENTS.md benchmark, 2026-12-11, main at 350/2500/10s
+# pace): main measures ~8.5 min, 160–170 of 170 names priced, 131 429s,
+# with every name paid for in full each run. The cache variant succeeds if
+# a second consecutive dispatch issues far fewer upstream HTTP requests
+# (the "from cache" count dominates) at equal or better resolved-name
+# count — see docs for the evaluation procedure.
+#
+# If the experiment is adopted: merge to main requires (1) re-adding the
+# `schedule: */10` trigger, (2) re-adding the "Publish site" dispatch step
+# (and the `actions: write` permission it needs), and (3) folding the
+# cache module back into scripts/fetch_prices.js so the site's documented
+# fetcher is the one actually running.
 
-# Refreshes data/prices.json and data/history.json from the Steam Community
-# Market and pushes the result back to the main branch. The commit is skipped if
-# neither file changed, so the history stays quiet when nothing moves.
+name: Fetch Genesis prices (experimental caching wrapper)
 
 on:
-  schedule:
-    # 10-minute interval: a typical run takes ~8.5 min, so it finishes before
-    # the next tick. GitHub skips a tick while the previous run is still in
-    # progress (and delays ticks after repo activity), so a 5-min interval
-    # mostly burned skipped ticks. A long run (429 storm) skips one tick and
-    # self-heals on the next.
-    - cron: "*/10 * * * *"
-  # Manual trigger from the Actions tab:
+  # Manual trigger ONLY — see the comment block above for why no schedule
+  # (this branch must not race main's cron bot).
   workflow_dispatch: {}
 
 permissions:
   contents: write
-  # allows the "Publish site" step to dispatch the Pages workflow via API
-  actions: write
 
 jobs:
   fetch:
@@ -32,16 +57,20 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Fetch prices
+      # The cache file starts cold on GitHub-hosted runners (ephemeral
+      # disk). A second consecutive dispatch against a persistent runner
+      # (self-hosted with a volume, or a residential-IP wrapper service)
+      # is where the "from cache" count becomes dominant — see docs.
+      - name: Fetch prices (cached)
         env:
           STEAM_CURRENCY: "3"
-        run: node scripts/fetch_prices.js
+        run: node scripts/fetch_prices_cached.js
 
       - name: Show what changed
         run: |
           git --no-pager diff -- data/prices.json data/history.json || true
 
-      - name: Commit & push
+      - name: Commit & push (this branch only)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -54,24 +83,7 @@ jobs:
           git add data/prices.json data/history.json
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
-          # A human push landing between checkout and push makes the first
-          # attempt fail with "fetch first" (this killed today's 16:29 UTC
-          # scheduled run). Rebase on the remote and retry instead of failing
-          # the whole run.
           if ! git push; then
             git pull --rebase
             git push
           fi
-
-      # Publish the site after every fetch run, even when the commit above was
-      # skipped (prices unchanged). A push-triggered Pages run also fires when
-      # something was committed, so both runs may start; the Pages workflow's
-      # "cancel-in-progress" concurrency group dedupes them.
-      - name: Publish site
-        run: |
-          curl -sS -f -o /dev/null \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" \
-            -d '{"ref": "main"}'
