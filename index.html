@@ -160,6 +160,14 @@ td.stacks .stack{ display:block; }
 }
 .cond .cval{ margin-left:auto; font-weight:bold; }
 .cond .cval.na{ color:#888; font-weight:normal; }
+/* stale carry-forward: value kept from a previous fetch (fetched_at older);
+   the * marks it, JS sets opacity per value via style */
+.stalemark{
+  font-size:9px; margin-left:2px; font-weight:normal;
+  font-family:"MS Sans Serif",Tahoma,sans-serif;
+  color:#806000; vertical-align:2px;
+}
+.cond.hot .stalemark{ color:#604000; }
 /* cheapest priced condition: the Win95 "selected" look, black bar + yellow */
 .cond.hot{ background:#000; color:#ff0; }
 .cond.hot .ctag{ background:#ff0; color:#000; border-color:#ff0; }
@@ -233,7 +241,7 @@ td.trend{ min-width:122px; }
     <button onclick="loadDB()" style="border:2px outset #fff;background:#c0c0c0;font-family:Tahoma,sans-serif;font-size:11px;padding:2px 8px;">
       &raquo; RE-READ DB &laquo;</button>
     <span class="spacer"></span>
-    <span>db re-read: <b>60s</b> &middot; db updated by CI: <b>~15m</b></span>
+    <span>db re-read: <b>60s</b> &middot; db updated by CI: <b>~10m</b></span>
   </div>
 
   <div class="content">
@@ -255,6 +263,7 @@ td.trend{ min-width:122px; }
     <div class="status">
       <span class="box"><span class="dot" id="conn"></span> <b id="connTxt">idle</b></span>
       <span class="box">DB updated: <b id="dbUpd">never</b> (<span id="dbAge">--</span> old)</span>
+      <span class="box">stale kept: <b id="staleStat">--</b></span>
       <span class="box">30D trend: <b id="trendStat">--</b></span>
       <span class="box">Next re-read in: <b id="countdown">--</b>s</span>
       <span class="spacer"></span>
@@ -290,13 +299,14 @@ td.trend{ min-width:122px; }
       <span style="color:#cc6600;font-family:monospace;">&#9646;&#9646; StatTrak&#8482; lowest</span> &middot;
       <span style="background:#000;color:#ff0;font-family:monospace;"> black = cheapest wear</span> &middot;
       <span style="background:#000080;color:#fff;font-family:monospace;"> navy = wear picked in filter</span> &middot;
-      <span class="na">-- = no live listing / not enough history</span>
+      <span class="na">-- = no live listing / not enough history</span> &middot;
+      <span style="font-family:monospace;"><b style="color:#806000;">* = kept after a failed fetch</b> &mdash; text fades the older it is</span>
     </div>
 
     <div class="footer">
       <div>
         <b>All prices shown here come from <span style="font-family:monospace">data/prices.json</span> (Steam Community Market) &mdash; no hard-coded values.</b><br>
-        The JSON database is refreshed every ~15 minutes by the repo's GitHub Actions bot; this page re-reads it every 60&nbsp;s.<br>
+        The JSON database is refreshed every ~10 minutes by the repo's GitHub Actions bot; this page re-reads it every 60&nbsp;s.<br>
         TREND sparklines come from <span style="font-family:monospace">data/history.json</span> (hourly snapshots, 30-day window, same bot); until that file's first commit the TREND column shows <span class="na">--</span>.
         Must be served over HTTP (GitHub Pages, a local server, &hellip;) &mdash; <span style="font-family:monospace">fetch()</span> does not work from <span style="font-family:monospace">file://</span>.
       </div>
@@ -320,7 +330,7 @@ td.trend{ min-width:122px; }
    DB-DRIVEN PRICE DISPLAY
    Every value on this page is read from data/prices.json,
    the file maintained by .github/workflows/fetch-prices.yml
-   (GitHub Actions, ~every 15 min). We re-read it every 60 s
+   (GitHub Actions, ~every 10 min). We re-read it every 60 s
    and render exactly what it contains.
    Trend sparklines come from data/history.json (one snapshot
    per hour, 30-day window). That file does not exist yet on
@@ -376,6 +386,22 @@ function ageOf(iso){
   return h + "h " + (m%60) + "m";
 }
 
+/* ---- stale carry-forward fade ----
+   The fetcher stamps a cell with stale_at (ISO timestamp of the last
+   successful fetch of that value) when the live query failed and it had to
+   keep the previous price. We fade the value with that age: solid for the
+   first hour, then down to a 30% floor at 48 h, so an old value stays
+   legible but visibly "less live". */
+function staleOpacity(staleAt){
+  if(!staleAt) return "";
+  const t = new Date(staleAt).getTime();
+  if(!isFinite(t) || t > Date.now()) return "";
+  const ageH = (Date.now() - t) / 3600000;
+  if(ageH <= 1) return "";
+  const op = Math.max(0.3, 1 - 0.7 * Math.min(1, (ageH - 1) / 47));
+  return Math.round(op * 100) / 100;
+}
+
 /* ---- the two condition stacks ----
    wearRows: 5 rows in canonical order (FN -> BS), tolerant of the DB
    ordering them differently or omitting the st_ fields entirely. */
@@ -408,7 +434,17 @@ function stackCell(item, st, wearSel){
       else                   cls += " dim";
     } else if(i===hot) cls += " hot";
     const p = num(r.row ? r.row.price : null);
-    const val = (p!=null) ? esc(fmt(p)) : '<span class="cval na">--</span>';
+    let val;
+    if(p!=null){
+      const staleAt = r.row.stale_at || null;
+      const op = staleOpacity(staleAt);
+      val = `<span${op ? ' style="opacity:' + op + '"' : ''}>${esc(fmt(p))}</span>`+
+        (staleAt
+          ? `<span class="stalemark" title="stale &mdash; last fetched ${esc(ageOf(staleAt))} ago">*</span>`
+          : "");
+    } else {
+      val = '<span class="cval na">--</span>';
+    }
     return `<div class="${cls}" title="${esc(r.wear)}"><span class="ctag">${WEAR_TAG[r.wear]}</span>`+
            `<span class="cval">${val}</span></div>`;
   });
@@ -417,18 +453,24 @@ function stackCell(item, st, wearSel){
 
 /* ---- SOLD 24H = units SOLD in 24h (Steam "volume"), NOT active listings ---- */
 function soldCell(item, wearSel){
-  let nv, sv;
+  let nv, sv, ns, ss;
   if(wearSel === "__any__"){
     nv = num(item.volume_24h); sv = num(item.st_volume_24h);
+    ns = item.lowest_stale_at || null;
+    ss = item.st_lowest_stale_at || null;
   } else {
     const nr = ((item.wears)||[]).find(w=>w.wear===wearSel);
     const sr = ((item.st_wears)||[]).find(w=>w.wear===wearSel);
     nv = num(nr ? nr.volume_24h : null);
     sv = num(sr ? sr.volume_24h : null);
+    ns = (nr && nr.stale_at) || null;
+    ss = (sr && sr.stale_at) || null;
   }
-  const L = (lbl,v)=>
-    `<div class="sv"><b>${lbl}</b> ${ (v!=null) ? esc(String(v)) : '<span class="na">--</span>' }</div>`;
-  return `<td class="listings">${L("N",nv)}${L("ST",sv)}</td>`;
+  /* the volume belongs to the same (possibly stale) row: mark it like the price */
+  const star = (a) => (a ? '<span class="stalemark">*</span>' : "");
+  const L = (lbl,v,a)=>
+    `<div class="sv"><b>${lbl}</b> ${ (v!=null ? esc(String(v)) + star(a) : '<span class="na">--</span>') }</div>`;
+  return `<td class="listings">${L("N",nv,ns)}${L("ST",sv,ss)}</td>`;
 }
 
 /* ---- delta vs. the previous re-read (fetched data only) ---- */
@@ -577,11 +619,24 @@ function render(){
     : "unknown";
   ageEl.textContent = ageOf(latest && latest.fetched_at);
 
+  /* how many cells are carrying a stale value (live query failed, old price kept) */
+  const staleEl = document.getElementById("staleStat");
+  let staleCount = 0;
+  for(const item of items){
+    for(const st of [false, true]){
+      for(const w of ((st ? item.st_wears : item.wears) || [])){
+        if(w && w.stale_at) staleCount++;
+      }
+    }
+  }
+  staleEl.textContent = staleCount ? String(staleCount) : "0";
+  staleEl.style.color = staleCount ? "#806000" : "";
+
   document.getElementById("ticker").innerHTML =
     (items.length
       ? items.map(item=>{
-          const n  = money(item.lowest_ask);
-          const s  = money(item.st_lowest_ask);
+          const n  = money(item.lowest_ask) + ((item.lowest_stale_at && num(item.lowest_ask)!=null) ? "*" : "");
+          const s  = money(item.st_lowest_ask) + ((item.st_lowest_stale_at && num(item.st_lowest_ask)!=null) ? "*" : "");
           const nv = num(item.volume_24h);
           const sv = num(item.st_volume_24h);
           const sold = (nv!=null || sv!=null)
@@ -630,8 +685,10 @@ function onWearChange(){ if(latest) render(); }
 document.getElementById("yr").textContent = new Date().getFullYear();
 
 /* ---- go ---- */
-loadDB();
-loadHistory();
+(function init(){
+  loadDB();
+  loadHistory();
+})();
 </script>
 </body>
 </html>

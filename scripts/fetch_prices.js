@@ -84,8 +84,27 @@ function parseMoney(s) {
   const cleaned = String(s).replace(/[^0-9.,]/g, "");
   if (!cleaned) return null;
   // A trailing comma + two digits with no dot means a European decimal comma.
-  const euroStyle = !cleaned.includes(".") && /,\d{2}$/.test(cleaned);
-  const normalized = euroStyle ? cleaned.replace(",", ".") : cleaned.replace(/,/g, "");
+  // If a dot and comma both exist, we need to decide which is the decimal.
+  // Usually, the last one is the decimal.
+  const lastDot = cleaned.lastIndexOf(".");
+  const lastComma = cleaned.lastIndexOf(",");
+  let normalized = cleaned;
+  if (lastDot > -1 && lastComma > -1) {
+    if (lastComma > lastDot) {
+      // European style: 1.234,56
+      normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      // US style: 1,234.56
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (lastComma > -1) {
+    // Only comma: check if it's decimal
+    // If it's 1234,56 or 1,234 (could be thousands)
+    // Assume last comma is decimal if only one comma at end
+    normalized = cleaned.replace(",", ".");
+  } else {
+    normalized = cleaned.replace(/,/g, "");
+  }
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
 }
@@ -292,8 +311,27 @@ function writeHistory(now, prices, stPrices) {
   return history.length;
 }
 
+/*
+ * Stale carry-forward source: the previous data/prices.json (the file at OUT,
+ * read before this run overwrites it). No file or a currency mismatch means
+ * there is nothing to carry. With OUT_FILE=/tmp (local syntax checks) the
+ * previous database simply does not exist, so nothing is carried.
+ */
+function loadPrevPrices() {
+  try {
+    const j = JSON.parse(fs.readFileSync(OUT, "utf8"));
+    if (j && Array.isArray(j.prices)) return j;
+  } catch (err) {
+    if (err.code !== "ENOENT") {
+      console.warn("  ! previous prices DB unreadable; no stale carry-forward:", err.message);
+    }
+  }
+  return null;
+}
+
 async function main() {
   const started = new Date();
+  const prevDB = loadPrevPrices();
 
   const names = [];
   for (const base of SKINS) {
@@ -331,17 +369,51 @@ async function main() {
   }
 
   // One per-wear record per name; `toName` picks the normal or StatTrak variant.
+  // Names that failed transiently this run (throttle/timeout) are carried
+  // forward from the previous database and stamped `stale_at` — the page then
+  // shows them with an age-based fade instead of a hole. Names that Steam
+  // answered "no listing" for are market state, not failures, and stay N/A.
+  const prevByBase = new Map();
+  if (prevDB) for (const p of prevDB.prices || []) prevByBase.set(p.market_hash_name_base, p);
+  const prevFetchedAt = prevDB && prevDB.fetched_at ? prevDB.fetched_at : null;
+  const unresolvedSet = new Set(unresolved);
+  const carriedNames = new Set();
   function wearRows(base, toName) {
+    const prevItem = prevByBase.get(base) || null;
+    const prevSrc = prevItem ? (toName === mhnSt ? prevItem.st_wears : prevItem.wears) : null;
+    const prevRows = new Map();
+    for (const w of prevSrc || []) if (w && w.wear) prevRows.set(w.wear, w);
     return WEARS.map((wear) => {
-      const e = lookup.get(toName(base, wear));
-      const price = e ? e.price : null;
-      return {
-        wear,
-        price,
-        price_cents: price == null ? null : Math.round(price * 100),
-        median_price: e ? e.median : null,
-        volume_24h: e ? e.volume : null,
-      };
+      const name = toName(base, wear);
+      const e = lookup.get(name);
+      if (e) {
+        return {
+          wear,
+          price: e.price,
+          price_cents: e.price == null ? null : Math.round(e.price * 100),
+          median_price: e.median,
+          volume_24h: e.volume,
+        };
+      }
+      if (unresolvedSet.has(name) && prevFetchedAt) {
+        const p = prevRows.get(wear);
+        if (p && p.price != null) {
+          carriedNames.add(name);
+          // A previously carried value keeps its original stale_at so the
+          // page's age-based fade keeps getting darker across runs; a value
+          // that was live in the previous run is as old as that run.
+          const staleAt = p.stale_at || prevFetchedAt;
+          return {
+            wear,
+            price: p.price,
+            price_cents: p.price_cents != null ? p.price_cents : Math.round(p.price * 100),
+            median_price: p.median_price,
+            volume_24h: p.volume_24h,
+            stale_at: staleAt,
+          };
+        }
+      }
+      return { wear, price: null, price_cents: null, median_price: null, volume_24h: null };
     });
   }
 
@@ -366,12 +438,14 @@ async function main() {
       lowest_ask_wear: best ? best.wear : null,
       lowest_ask_median: best ? best.median_price : null,
       volume_24h: best ? best.volume_24h : null,
+      lowest_stale_at: best ? (best.stale_at || null) : null,
       wears,
       st_lowest_ask: stBest ? stBest.price : null,
       st_lowest_ask_cents: stBest ? stBest.price_cents : null,
       st_lowest_ask_wear: stBest ? stBest.wear : null,
       st_lowest_ask_median: stBest ? stBest.median_price : null,
       st_volume_24h: stBest ? stBest.volume_24h : null,
+      st_lowest_stale_at: stBest ? (stBest.stale_at || null) : null,
       st_wears,
     };
   });
@@ -419,8 +493,20 @@ async function main() {
       "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
     st_note:
       "the st_ fields use StatTrak™ skins; the ™ must be U+2122 or the query returns nothing",
+    stale_note:
+      "cells carrying a stale_at value are carried forward from the previous " +
+      "database because the live query for that name failed this run; the page " +
+      "fades them with the age of that stale_at timestamp",
     prices,
   };
+
+  if (carriedNames.size) {
+    console.log(
+      `  ${carriedNames.size} name(s) carried forward from ${prevFetchedAt} ` +
+        `(live fetch failed): ${[...carriedNames].slice(0, 6).join(", ")}` +
+        (carriedNames.size > 6 ? ", ..." : "")
+    );
+  }
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
