@@ -1,24 +1,39 @@
 name: Fetch Genesis prices
 
-# Refreshes data/prices.json and data/history.json from the Steam Community
-# Market and pushes the result back to the main branch. The commit is skipped if
-# neither file changed, so the history stays quiet when nothing moves.
+# ---------------------------------------------------------------------------
+# EXPERIMENTAL BRANCH VERSION (feat/fetch-playwright)
+#
+# This workflow drives the PLAYWRIGHT fetcher (scripts/fetch_prices_playwright.js):
+# a headless Chromium session that navigates a real tab to each priceoverview
+# JSON URL, instead of the main branch's raw Node fetch() loop. The goal is to
+# look like ordinary human browsing (persistent cookies, real user agent) and
+# get less throttling (429) from Steam.
+#
+# Differences from the main-branch workflow:
+#   - NO schedule trigger: it only runs on manual dispatch, until it proves
+#     itself. Merging this branch back to main requires re-adding a
+#     `schedule:` cron block (see .github/workflows/fetch-prices.yml on main).
+#   - The "Publish site" step is GONE: this branch commits to itself only;
+#     deploy-pages.yml is a main-branch-only workflow, and the published site
+#     must keep tracking main. Do not re-add the dispatch here.
+#   - Setup runs `npm install` (playwright) plus `npx playwright install
+#     chromium`. That adds ~1-2 minutes of install time per run on top of
+#     the fetch itself; the fetcher is slower too (real navigations instead
+#     of bare HTTP).
+#   - Runs commit data/prices.json + data/history.json back to THIS BRANCH
+#     as github-actions[bot], same identity and rebase-retry as main.
+#
+# Evaluation: see docs/experimental-playwright.md. Benchmarks for main's
+# fetcher live in AGENTS.md (~8.5 min run, ~160-170 of 170 names priced).
+# ---------------------------------------------------------------------------
 
 on:
-  schedule:
-    # 10-minute interval: a typical run takes ~8.5 min, so it finishes before
-    # the next tick. GitHub skips a tick while the previous run is still in
-    # progress (and delays ticks after repo activity), so a 5-min interval
-    # mostly burned skipped ticks. A long run (429 storm) skips one tick and
-    # self-heals on the next.
-    - cron: "*/10 * * * *"
-  # Manual trigger from the Actions tab:
+  # Manual trigger only — no schedule: while experimental, this branch must
+  # not run 24/7 (it would 429-burn a datacenter IP for no published output).
   workflow_dispatch: {}
 
 permissions:
   contents: write
-  # allows the "Publish site" step to dispatch the Pages workflow via API
-  actions: write
 
 jobs:
   fetch:
@@ -32,10 +47,15 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Install Playwright + Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+
       - name: Fetch prices
         env:
           STEAM_CURRENCY: "3"
-        run: node scripts/fetch_prices.js
+        run: node scripts/fetch_prices_playwright.js
 
       - name: Show what changed
         run: |
@@ -45,8 +65,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # history.json is appended even when prices are unchanged (the 60s
-          # refresh needs a fresh point), so diff both files before skipping.
+          # history.json is appended even when prices are unchanged, so
+          # diff both files before skipping.
           if git diff --quiet data/prices.json data/history.json; then
             echo "Prices and history unchanged; skipping commit."
             exit 0
@@ -55,23 +75,9 @@ jobs:
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
           # A human push landing between checkout and push makes the first
-          # attempt fail with "fetch first" (this killed today's 16:29 UTC
-          # scheduled run). Rebase on the remote and retry instead of failing
-          # the whole run.
+          # attempt fail with "fetch first". Rebase on the remote and retry
+          # instead of failing the whole run.
           if ! git push; then
             git pull --rebase
             git push
           fi
-
-      # Publish the site after every fetch run, even when the commit above was
-      # skipped (prices unchanged). A push-triggered Pages run also fires when
-      # something was committed, so both runs may start; the Pages workflow's
-      # "cancel-in-progress" concurrency group dedupes them.
-      - name: Publish site
-        run: |
-          curl -sS -f -o /dev/null \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" \
-            -d '{"ref": "main"}'

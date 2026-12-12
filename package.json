@@ -1,0 +1,7 @@
+{
+  "name": "genesis-price-tracker",
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
