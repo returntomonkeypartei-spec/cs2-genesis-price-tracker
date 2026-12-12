@@ -30,8 +30,8 @@ index.html  — browser re-reads the database every 60 s
   — public, no API key, EUR by default (`currency=3`). It fans out to all
   **170 market hash names (17 skins × 5 wears × 2)** and requests them with a
   **2-worker pool** (each worker queries its half sequentially with retry rounds,
-  sharing a single 429 counter). This reduces a ~5–8 min run to ~3–4 min on typical
-  429 behaviour.
+  sharing a single 429 counter). A normal run takes ~8.5 min and prices
+  160–170 of the names.
 - **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) runs the
   fetcher, appends a price snapshot to `data/history.json`, and commits both
   files back to `main`. The commit is skipped when nothing changed, and a run
@@ -41,7 +41,10 @@ index.html  — browser re-reads the database every 60 s
   they contain: per weapon, two stacked condition columns (LOWEST PRICE and
   STATTRAK™, all 5 wears best-on-top, cheapest priced condition highlighted)
   plus a TREND 30D column with 30-day sparklines for the normal and StatTrak™
-  lowest asks (green / orange), and 24h volume.
+  lowest asks (green / orange), and 24h volume. If a live query fails for a
+  name, the fetcher carries the previous price forward and stamps it
+  `stale_at`; the page shows that value with a `*` mark and fades the text the
+  older the value is (solid up to an hour, down to 30% opacity by 48 h).
 
   Note: `volume_24h` in the database is **units sold on the Steam market in the
   last 24 hours — not the number of active listings.** The page labels that
@@ -78,8 +81,8 @@ node scripts/fetch_prices.js        # needs internet; writes data/prices.json
 
 Optional env overrides: `STEAM_CURRENCY` (Steam currency id, defaults to `3` = EUR;
 set `1` for USD),
-`REQUEST_DELAY_MS` (starting pause between requests, default 400),
-`MAX_DELAY_MS` (cap for the adaptive backoff, default 4000),
+`REQUEST_DELAY_MS` (starting pause between requests, default 350),
+`MAX_DELAY_MS` (cap for the adaptive backoff, default 2500),
 and `OUT_FILE` (target path — use a `/tmp` path to test without touching the
 committed database).
 
