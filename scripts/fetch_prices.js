@@ -19,8 +19,8 @@
  * Env:   OUT_FILE          - override the prices output path
  *        HISTORY_FILE      - override the history output path
  *        STEAM_CURRENCY    - Steam currency id (1 = USD, 3 = EUR, ...)
- *        REQUEST_DELAY_MS  - starting pause between requests (default 400)
- *        MAX_DELAY_MS      - cap for the adaptive backoff (default 4000)
+ *        REQUEST_DELAY_MS  - starting pause between requests (default 350)
+ *        MAX_DELAY_MS      - cap for the adaptive backoff (default 2500)
  *        HISTORY_DAYS      - how much history to keep (default 30)
  *
  * Exits non-zero when Steam leaves too many names unresolved or a skin ends
