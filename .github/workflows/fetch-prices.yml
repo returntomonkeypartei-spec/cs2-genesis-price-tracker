@@ -1,3 +1,22 @@
+# EXPERIMENTAL (branch-only) — HTML extraction variant.
+#
+# This workflow replaces the main-branch "Fetch Genesis prices" pipeline on
+# feat/fetch-html-extraction:
+#   - It runs scripts/fetch_prices_html.js (Steam Community Market *search*
+#     pages, HTML extraction) instead of the JSON priceoverview endpoint.
+#   - It is workflow_dispatch ONLY. The scheduled run (cron */10) was
+#     deliberately dropped so this branch can never compete with, or
+#     double-fire alongside, the main-branch schedule.
+#   - The "Publish site" step (which dispatches deploy-pages.yml on main)
+#     was removed: experimental data commits must not push a live site
+#     build from an unmerged experiment.
+#
+# MERGING TO MAIN: before merging this branch you must re-add the
+# `schedule: - cron: "*/10 * * * *"` trigger and the "Publish site" step
+# from the main-branch workflow (see the pre-merge version in the main
+# worktree's history), otherwise the site will never update or publish
+# again. Run it manually a few times first and check the success criteria
+# in docs/experimental-html-extraction.md.
 name: Fetch Genesis prices (Experimental)
 
 on:
