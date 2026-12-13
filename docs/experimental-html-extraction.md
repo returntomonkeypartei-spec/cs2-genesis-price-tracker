@@ -50,9 +50,16 @@ Wear → tag filter (in best-condition-first order):
 | Well-Worn      | `tag_WearCategory3`      |
 | Battle-Scarred | `tag_WearCategory4`      |
 
-Rows are parsed with cheerio: result rows (`#market_search_result_table tr`
-and friends), item name (`.market_item_name`), price
-(`.market_listing_price_with_fee` / `.normal_price`). A price is only
+Rows are parsed with cheerio. Real Steam market pages use the inventory-style
+listing classes: result rows (`tr` inside `#market_search_result_table` /
+`table.market_listing_table`), item name (`.market_listing_name`), price
+nested in a `.market_listing_price_with_fee` wrapper (inner
+`.market_list_price` / `.market_listing_price`, plus a `(.market_listing_fee)`
+annotation). A few known legacy/alternate class names
+(`.market_listing_row`, `.market_search_result_row`, `tr.market_row`,
+`.market_item_name`, `.market_listing_item_name`, `.normal_price`) are kept as
+fallbacks so one side's class rename does not silently break parsing. A price
+is only
 accepted when the row's name **matches the expected market hash name
 exactly** (`base (Wear)` or `StatTrak™ base (Wear)`) — a query leaking to a
 neighbouring item must never put somebody else's price in our cell; in that

@@ -214,14 +214,24 @@ function searchUrl(base, wear, isSt) {
 
 /*
  * Parse one search-results page for a single (base, wear[, stattrak]) query.
- * Selectors are lenient across a few known class names of the result table;
- * each result row shows its full market hash name (wear in parens, StatTrak
- * prefix when ST), the lowest listed price and, per row, an active-listings
- * count. We only accept a price when a row's name matches the expected
- * market hash name exactly — otherwise the query leaked to a neighbouring
- * item and we would be reporting somebody else's price, which is worse than
- * an N/A cell. Active-listings counts are NOT volume_24h (24h units sold)
- * and are deliberately not mapped to it.
+ *
+ * Real Steam market pages (inventory and search variants) render result rows
+ * as <tr> inside #market_search_result_table, with the listing name in a
+ * .market_listing_name cell and the price nested inside a
+ * .market_listing_price_with_fee wrapper (the price itself is
+ * .market_list_price / .market_listing_price, followed by a .market_listing_fee
+ * "(…)" fee annotation). Selectors below cover the real inventory classes
+ * plus a few known legacy/alternate class names, so a class rename on one
+ * side does not silently break parsing: an unrecognized page yields "missing"
+ * (all N/A) rather than a wrong price, which the >30% unresolved abort guard
+ * then turns into a failed run instead of a broken database.
+ *
+ * Each result row shows its full market hash name (wear in parens, StatTrak
+ * prefix when ST) and the lowest listed price. We only accept a price when a
+ * row's name matches the expected market hash name exactly — otherwise the
+ * query leaked to a neighbouring item and we would be reporting somebody
+ * else's price, which is worse than an N/A cell. Active-listings counts are
+ * NOT volume_24h (24h units sold) and are deliberately not mapped to it.
  */
 function parseSearchPage(html, expectedName) {
   // A Steam rate-limit page body is a 200-ish HTML document that says
@@ -231,6 +241,7 @@ function parseSearchPage(html, expectedName) {
   }
   const $ = cheerio.load(html);
   const rows = $(
+    "#market_search_result_table table tr, table.market_listing_table tr, " +
     ".market_listing_row, .market_search_result_row, tr.market_row, " +
     "#market_search_result_table tr"
   );
@@ -238,9 +249,15 @@ function parseSearchPage(html, expectedName) {
   let volume = null;
   rows.each(function () {
     const row = $(this);
-    const name = row.find(".market_item_name, .market_listing_item_name").first().text().trim();
+    const name = row.find(".market_listing_name, .market_item_name, .market_listing_item_name").first().text().trim();
     if (name !== expectedName) return; // row belongs to a different item
-    const p = parseMoney(row.find(".market_listing_price_with_fee, .normal_price").first().text());
+    // Price: the inner price element is authoritative; the fee-annotated
+    // wrapper is the fallback (fee text is stripped by parseMoney anyway).
+    let priceText = row.find(".market_list_price, .market_listing_price, .normal_price").first().text().trim();
+    if (!priceText) {
+      priceText = row.find(".market_listing_price_with_fee").first().text().replace(/\([^)]*\)/g, " ").trim();
+    }
+    const p = parseMoney(priceText);
     if (p == null) return;
     if (price == null || p < price) {
       price = p;
