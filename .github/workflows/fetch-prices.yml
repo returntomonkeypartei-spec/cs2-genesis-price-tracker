@@ -19,6 +19,11 @@ on:
   # Manual trigger from the Actions tab:
   workflow_dispatch: {}
 
+# Prevent race conditions between scheduled and manual runs
+concurrency:
+  group: fetch-prices-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   # allows the "Publish site" step to dispatch the Pages workflow via API
@@ -54,14 +59,19 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # history.json is appended even when prices are unchanged (the 60s
-          # refresh needs a fresh point), so diff both files before skipping.
-          if git diff --quiet data/prices.json data/history.json; then
+          # The files always have fresh timestamps/note fields; ignore them
+          # when checking if the actual price data moved.
+          if git diff --quiet \
+            -I '"fetched_at":' \
+            -I '"updated_at":' \
+            -I '"ts":' \
+            data/prices.json data/history.json; then
             echo "Prices and history unchanged; skipping commit."
             exit 0
           fi
           git add data/prices.json data/history.json
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
+
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
           # A human push landing between checkout and push makes the first
           # attempt fail with "fetch first" (this killed a scheduled run on
@@ -78,9 +88,11 @@ jobs:
       # "cancel-in-progress" concurrency group dedupes them.
       - name: Publish site
         run: |
-          curl -sS -f -o /dev/null \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" \
-            -d '{"ref": "main"}'
+          for i in {1..3}; do
+            curl -sS -f -o /dev/null \
+              -X POST \
+              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" \
+              -d '{"ref": "main"}' && break || sleep 5
+          done

@@ -152,7 +152,9 @@ function parseMoney(s) {
 
 function parseVolume(s) {
   if (s == null) return null;
-  const n = Number(String(s).replace(/[^0-9]/g, ""));
+  const t = String(s).replace(/[^0-9]/g, "");
+  if (!t) return null; // no digits: the row simply has no counter -> null, not 0
+  const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -162,7 +164,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Once 429s push sharedDelay above the human window, the backoff value is used
  * with a 0–30% jitter instead, so we never hammer a throttled endpoint. */
 function pace() {
-  if (sharedDelay > PACE_MAX) {
+  if (sharedDelay > MIN_DELAY) {
     return sleep(sharedDelay + Math.random() * sharedDelay * 0.3);
   }
   return sleep(PACE_MIN + Math.random() * Math.max(PACE_MAX - PACE_MIN, 0));
