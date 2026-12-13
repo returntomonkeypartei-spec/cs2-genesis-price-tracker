@@ -78,7 +78,7 @@ const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 350); // ms between req
 const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 2500);   // pacing cap when throttled
 const ROUNDS = Number(process.env.ROUNDS || 4);               // retry passes over unresolved items
 const COOLDOWN_MS = Number(process.env.COOLDOWN_MS || 10000); // pause between retry rounds
-const MAX_RUNTIME_MS = 30 * 60 * 1000; // absolute safety cap only
+const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS || 30 * 60 * 1000); // absolute safety cap only
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
 /*
  * Browser-like headers: a human doing these searches sends a real browser
@@ -154,12 +154,23 @@ function parseMoney(s) {
       normalized = cleaned.replace(/,/g, "");
     }
   } else if (lastComma > -1) {
-    // Only comma: check if it's decimal
-    // If it's 1234,56 or 1,234 (could be thousands)
-    // Assume last comma is decimal if only one comma at end
-    normalized = cleaned.replace(",", ".");
+    // Only commas: "1234,56" is a decimal comma, but a comma followed by
+    // exactly-three-digit groups throughout ("1,234", "12,345") is a
+    // thousands grouping — reading that as a decimal is a 1000x error, so
+    // detect the grouping shape and strip instead of converting to decimal.
+    if (/^\d{1,3}(?:,\d{3})+$/.test(cleaned)) {
+      normalized = cleaned.replace(/,/g, "");
+    } else {
+      normalized = cleaned.replace(",", ".");
+    }
   } else {
-    normalized = cleaned.replace(/,/g, "");
+    // Only dots: "12.34" is a decimal point, but the de-DE thousands shape
+    // "1.234" / "1.234.567" must not be read as 1.234 (a 1000x error).
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(cleaned)) {
+      normalized = cleaned.replace(/\./g, "");
+    } else {
+      normalized = cleaned;
+    }
   }
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
@@ -167,7 +178,9 @@ function parseMoney(s) {
 
 function parseVolume(s) {
   if (s == null) return null;
-  const n = Number(String(s).replace(/[^0-9]/g, ""));
+  const t = String(s).replace(/[^0-9]/g, "");
+  if (!t) return null; // no digits: the row simply has no counter -> null, not 0
+  const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -223,8 +236,11 @@ function searchUrl(base, wear, isSt) {
  * "(…)" fee annotation). Selectors below cover the real inventory classes
  * plus a few known legacy/alternate class names, so a class rename on one
  * side does not silently break parsing: an unrecognized page yields "missing"
- * (all N/A) rather than a wrong price, which the >30% unresolved abort guard
- * then turns into a failed run instead of a broken database.
+ * (no row matches the expected name) rather than a wrong price. A single
+ * missing item is market state (delisted -> N/A); the >30% not-found abort
+ * guard in main() then turns a *widespread* zero-row result — the signature
+ * of a markup drift, a throttle body the regex missed, or client-rendered
+ * results — into a failed run instead of an all-holes database.
  *
  * Each result row shows its full market hash name (wear in parens, StatTrak
  * prefix when ST) and the lowest listed price. We only accept a price when a
@@ -343,6 +359,12 @@ async function queryChunk(chunk) {
         for (const rest of retry) {
           if (!hits.has(rest.key) && !notFound.has(rest.key)) next.add(rest);
         }
+        // `next` now holds exactly the true remainder (this round's failures
+        // plus the unprocessed rest); advance retry to it, because the
+        // timedOut break below skips the round-end `retry = next` and the
+        // returned unresolved would otherwise re-count every item that
+        // already priced out earlier in this round.
+        retry = next;
         timedOut = true;
         break;
       }
@@ -448,7 +470,21 @@ function writeHistory(now, prices, stPrices) {
 function loadPrevPrices() {
   try {
     const j = JSON.parse(fs.readFileSync(OUT, "utf8"));
-    if (j && Array.isArray(j.prices)) return j;
+    if (j && Array.isArray(j.prices)) {
+      // The doc contract above: a currency mismatch (or no label at all)
+      // means there is nothing to carry — carrying prices recorded in another
+      // currency would stamp stale_at on values that were never in this one.
+      if (j.currency !== CURRENCY_LABEL) {
+        console.warn(
+          "  ! previous prices DB is " +
+            (j.currency ? j.currency : "unlabelled") +
+            " but this run fetches " + CURRENCY_LABEL +
+            " — no stale carry-forward"
+        );
+        return null;
+      }
+      return j;
+    }
   } catch (err) {
     if (err.code !== "ENOENT") {
       console.warn("  ! previous prices DB unreadable; no stale carry-forward:", err.message);
@@ -502,8 +538,11 @@ async function main() {
   );
   if (notFound.size) {
     console.log(
-      `  ${notFound.size} item(s) have no live listing right now: ` +
-        [...notFound].slice(0, 6).join(", ") + (notFound.size > 6 ? ", ..." : "")
+      `  ${notFound.size} item(s) returned no matching result row: ` +
+        [...notFound].slice(0, 6).join(", ") + (notFound.size > 6 ? ", ..." : "") +
+        " — delisted, OR the page shape changed (markup drift / throttle body /" +
+        " client-rendered results); a single item reads as market state, a" +
+        " widespread one fails the run below"
     );
   }
 
@@ -517,6 +556,23 @@ async function main() {
   } else if (unresolved.length) {
     console.log(
       `  ${unresolved.length} item(s) unresolved (${Math.round((unresolved.length / items.length) * 100)}% of items)`
+    );
+  }
+
+  /*
+   * The zero-rows case needs its own guard: "missing" is terminal (no retry
+   * round ever re-queries it), so a page that yields no rows — a markup
+   * drift, a throttle body the regex misses, or client-rendered results —
+   * flows straight into notFound and stays there, while the unresolved guard
+   * above sees a clean 0. A *widespread* not-found fraction is the signature
+   * of a broken extraction, not 100+ skins delisting between runs, so abort
+   * it loudly. A handful of genuine delistings stays fine and renders N/A.
+   */
+  if (notFound.size > items.length * 0.3) {
+    throw new Error(
+      `${notFound.size}/${items.length} items returned no matching result row ` +
+        `(likely the market-page markup drifted or the results are now client-rendered; ` +
+        `a few delistings is market state, this is not) — refusing to write an all-holes database`
     );
   }
 
