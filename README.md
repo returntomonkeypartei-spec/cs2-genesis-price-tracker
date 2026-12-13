@@ -12,7 +12,7 @@ Styled like a late-90s GeoCities / Windows 95 page.
 
 ```
 Steam Community Market priceoverview API (no key)
-        │  scripts/fetch_prices.js (GitHub Actions, every 10 min)
+        │  scripts/fetch_prices_playwright.js (GitHub Actions, every 10 min)
         ▼
 data/prices.json + data/history.json  ── committed to main ──► GitHub Pages deploy workflow
         │                                                      (.github/workflows/deploy-pages.yml)
@@ -25,18 +25,22 @@ index.html  — browser re-reads the database every 60 s
   browser never calls the price API directly. `history.json` is a 30-day
   snapshot log (one entry per hourly window, capped at 30×24 points) of the
   lowest normal and StatTrak™ ask per skin, used for the TREND 30D sparklines.
-- **`scripts/fetch_prices.js`** queries the official
+- **`scripts/fetch_prices_playwright.js`** queries the official
   [Steam Community Market `priceoverview` endpoint](https://steamcommunity.com/market/priceoverview/?appid=730&currency=3&market_hash_name=)
-  — public, no API key, EUR by default (`currency=3`). It fans out to all
-  **170 market hash names (17 skins × 5 wears × 2)** and requests them with a
-  **2-worker pool** (each worker queries its half sequentially with retry rounds,
-  sharing a single 429 counter). A normal run takes ~8.5 min and prices
-  160–170 of the names.
-- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) runs the
-  fetcher, appends a price snapshot to `data/history.json`, and commits both
-  files back to `main`. The commit is skipped when nothing changed, and a run
-  that leaves too many names unresolved **fails the workflow** so no broken
-  database is ever committed.
+  through a headless Chromium browser: it opens one real tab and navigates it to
+  each of the **170 market hash names (17 skins × 5 wears × 2)**, with
+  human-like jitter between requests. This looks like ordinary browsing, so
+  Steam throttles it far less than a bare HTTP client — a normal run prices
+  160–170 of the names with only a few 429s. It needs `npm install` (pulls in
+  Playwright) and a Chromium download (`npx playwright install chromium`); both
+  happen in the workflow, not in the page. A fallback HTTP fetcher,
+  `scripts/fetch_prices.js`, is kept in the repo as a second source.
+- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) installs
+  the Playwright toolchain, runs the fetcher, appends a price snapshot to
+  `data/history.json`, and commits both files back to `main`. The commit is
+  skipped when nothing changed, and a run that leaves too many names unresolved
+  **fails the workflow** so no broken database is ever committed. It then
+  always dispatches the Pages deploy, so the site republishes after every run.
 - **`index.html`** re-fetches the databases every 60 s and renders exactly what
   they contain: per weapon, two stacked condition columns (LOWEST PRICE and
   STATTRAK™, all 5 wears best-on-top, cheapest priced condition highlighted)
@@ -76,15 +80,16 @@ Pages serves `data/prices.json` with the correct same-origin access for the brow
 ## Regenerate the database manually
 
 ```
-node scripts/fetch_prices.js        # needs internet; writes data/prices.json
+npm install && npx playwright install chromium
+node scripts/fetch_prices_playwright.js   # needs internet; writes data/prices.json
 ```
 
+The fallback HTTP fetcher (`node scripts/fetch_prices.js`) works without any
+install step.
+
 Optional env overrides: `STEAM_CURRENCY` (Steam currency id, defaults to `3` = EUR;
-set `1` for USD),
-`REQUEST_DELAY_MS` (starting pause between requests, default 350),
-`MAX_DELAY_MS` (cap for the adaptive backoff, default 2500),
-and `OUT_FILE` (target path — use a `/tmp` path to test without touching the
-committed database).
+set `1` for USD) and `OUT_FILE` (target path — use a `/tmp` path to test without
+touching the committed database).
 
 ## Contributing
 

@@ -1,16 +1,20 @@
 name: Fetch Genesis prices
 
 # Refreshes data/prices.json and data/history.json from the Steam Community
-# Market and pushes the result back to the main branch. The commit is skipped if
-# neither file changed, so the history stays quiet when nothing moves.
+# Market and pushes the result back to the main branch. The fetcher is the
+# Playwright variant (scripts/fetch_prices_playwright.js): a headless Chromium
+# tab that navigates to each priceoverview JSON URL, which Steam throttles far
+# less than a bare HTTP client (live comparison: 170/170 names priced, 0
+# unresolved, 26 rate-limits vs 131 for the HTTP fetcher). The HTTP fetcher
+# (scripts/fetch_prices.js) is kept in the repo as a fallback. The commit is
+# skipped if neither file changed, so the history stays quiet when nothing
+# moves.
 
 on:
   schedule:
-    # 10-minute interval: a typical run takes ~8.5 min, so it finishes before
-    # the next tick. GitHub skips a tick while the previous run is still in
-    # progress (and delays ticks after repo activity), so a 5-min interval
-    # mostly burned skipped ticks. A long run (429 storm) skips one tick and
-    # self-heals on the next.
+    # 10-minute interval. A Playwright run (install + ~3-4 min fetch) fits
+    # comfortably; GitHub skips a tick while the previous run is still in
+    # progress, so a long run self-heals on the next tick.
     - cron: "*/10 * * * *"
   # Manual trigger from the Actions tab:
   workflow_dispatch: {}
@@ -32,10 +36,15 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Install Playwright + Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+
       - name: Fetch prices
         env:
           STEAM_CURRENCY: "3"
-        run: node scripts/fetch_prices.js
+        run: node scripts/fetch_prices_playwright.js
 
       - name: Show what changed
         run: |
@@ -55,8 +64,8 @@ jobs:
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
           # A human push landing between checkout and push makes the first
-          # attempt fail with "fetch first" (this killed today's 16:29 UTC
-          # scheduled run). Rebase on the remote and retry instead of failing
+          # attempt fail with "fetch first" (this killed a scheduled run on
+          # 2026-12-11). Rebase on the remote and retry instead of failing
           # the whole run.
           if ! git push; then
             git pull --rebase
