@@ -218,6 +218,17 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   recommended Pages pattern) so the deploy job only starts once the upload
   job, and therefore the artifact, is fully committed. Do **not** merge the
   two jobs back into one.
+- **A second, *different* class of red deploy: `Failed to create deployment
+  (status: 500)`** (run `49531546686`, 11:40Z, 2026-12-15). That is a
+  transient GitHub **Pages-backend** outage, not the artifact race above —
+  notice the log says "Found **1** artifact(s)" first, so the two-job split
+  worked and the metadata lookup succeeded; it is the `deploy-pages` action's
+  *deployment-creation API call* that failed with a 500. The action's own
+  hint applies: *"is githubstatus.com reporting a Pages outage? Please
+  re-run the deployment at a later time."* Triage rule: **Found 0
+  artifacts → structural, check the job split; status 500 → platform-side,
+  just re-run.** Either way the last successfully deployed build stays live,
+  so a red deploy never blanks the site.
 - The page needs HTTP — opening `index.html` via `file://` breaks `fetch()`.
   Locally: `python3 -m http.server 8000`.
 
