@@ -109,7 +109,14 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 - Market hash names append the wear in parens, and the wear set is exactly:
   `Factory New, Minimal Wear, Field-Tested, Well-Worn, Battle-Scarred`.
   Note **`Field-Tested`** — an earlier "Field New" typo silently produced all-N/A rows.
-- **Steam rate-limits hard from datacenter IPs (HTTP 429).** There are two
+- **Steam rate-limits hard from datacenter IPs (HTTP 429).** The block state
+  flaps on minutes-to-hours timescales: the runner IP pool can be fully
+  blocked (429 on every request, 0 prices → run red by design, nothing
+  committed, the last good database stays deployed) at 11:13 UTC while the
+  same code fetched 170/170 fine at 10:55 UTC (both observed 2026-12-15).
+  A red "Steam returned no live price" run is therefore a *throttle
+  incident to wait out*, not a code regression — check the last successful
+  run's age before touching the fetcher. There are two
   fetchers, and the split matters:
   - **Production: `scripts/fetch_prices_playwright.js`** — ONE headless Chromium,
     ONE persistent context, ONE tab, one `page.goto()` per name, in sequence, with
