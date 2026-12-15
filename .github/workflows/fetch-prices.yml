@@ -83,12 +83,23 @@ jobs:
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
 
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
-          # A human push landing between checkout and push makes the first
-          # attempt fail with "fetch first" (this killed a scheduled run on
-          # 2026-12-11). Rebase on the remote and retry instead of failing
-          # the whole run.
+          # A push that lands between checkout and push makes the first
+          # attempt fail with "fetch first" — either a human's docs push, or
+          # the bot's own commit from a run that overtook this one (parallel
+          # runs are allowed: cancel-in-progress is false). Rebase on the
+          # remote and retry instead of failing the whole run. When another
+          # fetch ran in between, the two full-rewrite data files conflict
+          # (a regenerated file can't 3-way-merge); keep the copy we just
+          # fetched ("theirs" during this rebase) — the run that pushes later
+          # always fetched later, so its data is the fresher one.
           if ! git push; then
-            git pull --rebase
+            if ! git pull --rebase; then
+              git checkout --theirs data/prices.json data/history.json
+              git add data/prices.json data/history.json
+              # GIT_EDITOR=true keeps the original commit message instead of
+              # opening an editor, which has no TTY on the runner.
+              GIT_EDITOR=true git rebase --continue
+            fi
             git push
           fi
 

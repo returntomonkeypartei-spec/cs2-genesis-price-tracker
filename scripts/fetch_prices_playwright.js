@@ -119,9 +119,10 @@ const COOLDOWN_MS = 10000; // pause between retry rounds
  * window into a hard blackout (2026-12-15 02:16 UTC run: 194 requests, 194
  * rate-limits, 0 prices). So the budget is both time AND request count, and
  * when either runs out the run finishes cleanly: names not reached this time
- * are carried forward from the previous database (they keep their old
- * `live_at` and go to the FRONT of the queue next run, so with the cron every
- * 10 min every name still refreshes about once an hour).
+ * are carried forward from the previous database (their old `stale_at` /
+ * `fetched_at` are kept, which is what makes them go to the FRONT of the
+ * queue next run, so with the cron every 10 min every name still refreshes
+ * about once an hour).
  */
 const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS || 20 * 60 * 1000);
 const MAX_REQUESTS = Number(process.env.MAX_REQUESTS || 260);
@@ -168,7 +169,7 @@ function mhnSt(base, wear) {
   return STATTRAK_PREFIX + base + " (" + wear + ")";
 }
 
-/* Steam returns prices as strings such as "$1,234.56" or "1,23 €". */
+/* Steam returns prices as strings such as "1,23 €" or "1.234,56 €". */
 function parseMoney(s) {
   if (s == null) return null;
   const cleaned = String(s).replace(/[^0-9.,]/g, "");

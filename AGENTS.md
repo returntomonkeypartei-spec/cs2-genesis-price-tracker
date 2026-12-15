@@ -163,8 +163,16 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
     - fast pace (250ms/1500ms/8s): ~7.5 min, only 150/170 priced, 196 429s — too
       aggressive, loses data
     - middle pace (350ms/2500ms/10s): ~8.5 min, 160/170 priced, 131 429s
-  The commit step also retries the push with a rebase when a human push lands
-  first ("fetch first" — this failed the 2026-12-11 16:29 scheduled run).
+  The commit step also retries the push when something lands between checkout
+  and push ("fetch first" — a human push killed the 2026-12-11 16:29 scheduled
+  run; a concurrent *bot* commit killed the 2026-12-15 11:04 dispatch). The
+  retry is `git pull --rebase`; if that conflicts it is expected — two full
+  rewrites of the regenerated `data/prices.json` / `data/history.json` can
+  never 3-way-merge — so the step resolves both files with
+  `git checkout --theirs` (the copy just fetched, which is always the fresher
+  one), `git add`s them and continues the rebase with `GIT_EDITOR=true`
+  (no TTY on the runner). Don't "simplify" this back to a bare
+  `git pull --rebase` — that is exactly the step that goes red.
 
 ## Verification before you claim it works
 
