@@ -89,7 +89,7 @@ Pages serves `data/prices.json` with the correct same-origin access for the brow
 
 ```
 npm install && npx playwright install chromium
-node scripts/fetch_prices_playwright.js   # needs internet; writes data/prices.json
+node scripts/fetch_prices_playwright.js   # needs internet; writes data/prices.json and data/history.json
 ```
 
 The fallback HTTP fetcher (`node scripts/fetch_prices.js`) works without any
