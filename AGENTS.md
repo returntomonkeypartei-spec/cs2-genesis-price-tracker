@@ -206,6 +206,17 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   Pages workflow should be ✓, and
   `curl -s https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/data/prices.json`
   should show the new `source`. Don't report "done" from a successful push alone.
+- A **red `deploy-pages.yml` run whose "Deploy to GitHub Pages" step says
+  `No artifacts named 'github-pages' were found` is a transient GitHub
+  artifact-metadata race, not a content bug.** The preceding "Upload site
+  artifact" step in the same run succeeded — the `github-pages` artifact was
+  produced; the Pages deploy service just failed to see it. GitHub's own error
+  says *"Please re-run the deployment at a later time"*, and the next scheduled
+  or dispatch deploy publishes fine. Judge one by looking at the **Upload**
+  step's status: if Upload is green and only Deploy is red, re-run (or wait
+  for the next push/dispatch) instead of editing `deploy-pages.yml`. Observed
+  2026-12-15: run `49523907648` (10:56Z) failed this way while the 11:13/11:16/
+  11:24Z deploys all succeeded.
 - The page needs HTTP — opening `index.html` via `file://` breaks `fetch()`.
   Locally: `python3 -m http.server 8000`.
 
