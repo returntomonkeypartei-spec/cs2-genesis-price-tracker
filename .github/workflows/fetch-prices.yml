@@ -39,8 +39,10 @@ name: Fetch Genesis prices
 # into the same throttle window. Lane fetch steps catch ANY fetcher failure
 # (throttle or infra) and upload the seed anyway, so a Steam block shows up
 # as green lanes + an "ALL LANES FAILED" judge log; only step-level
-# infrastructure failures (npm install, checkout) take a lane red — and
-# fail-fast: false + the judge's missing-dir tolerance absorb those too.
+# infrastructure failures (npm install, checkout) take a lane red — and the
+# judge's missing-dir tolerance (needs: all lanes + if: always()) absorbs
+# those too. A red lane never stops the others or the judge: each lane is an
+# independent job, and the judge's if: always() runs it regardless.
 
 on:
   schedule:
@@ -54,9 +56,6 @@ on:
 concurrency:
   group: fetch-prices-${{ github.ref }}
   cancel-in-progress: false
-
-# A red lane must not stop the other lanes or the judge.
-fail-fast: false
 
 permissions:
   contents: write

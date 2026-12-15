@@ -65,8 +65,10 @@ order:
   lanes — a lane's pair is self-consistent by construction.
 - **The judge is the only writer.** It downloads whatever lane artifacts exist
   (missing / failed lanes are tolerated), validates each, and copies the winner's
-  pair verbatim. `fail-fast: false` on the workflow + the judge's `if: always()`
-  mean one red lane never cancels the others or the judge.
+  pair verbatim. `needs: [all four lanes]` on the judge + its `if: always()`
+  mean one red lane never cancels the others or the judge (lanes are
+  independent jobs; the judge simply runs after all of them settle, whatever
+  their outcome).
 - **Seed-unchanged guard.** A lane whose fetch step was throttled uploads its
   untouched seed. Without the guard, a fully-blocked race would commit the old
   DB back onto itself; with it, the judge rejects seed-unchanged pairs and the
