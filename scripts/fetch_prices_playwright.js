@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /*
- * PRODUCTION fetcher. The workflow (.github/workflows/fetch-prices.yml) runs
- * this one; scripts/fetch_prices.js (bare HTTP, 2-worker pool) is the fallback.
- * It was the experimental Playwright variant until its 2026-12-15 failure
- * redesign, and is the transport Steam throttles far less than a bare HTTP
- * client (healthy run: 170/170 priced, ~24 429s vs ~131 for the HTTP pool).
+ * Playwright race lane. The workflow (.github/workflows/fetch-prices.yml)
+ * runs two copies of this script in parallel — one on the ubuntu runner
+ * pool, one on the windows pool — alongside the bare-HTTP lane
+ * (scripts/fetch_prices.js on the same two pools); a judge job
+ * (scripts/judge_lanes.js) commits the best of the four (most live cells,
+ * then fastest, then fewest 429s). It was the experimental Playwright
+ * variant until its 2026-12-15 failure redesign, and is the transport Steam
+ * throttles far less than a bare HTTP client (healthy run: 170/170 priced,
+ * ~24 429s vs ~131 for the HTTP pool).
  * History of the variant: docs/experimental-playwright.md.
  *
  * Same job, different transport: instead of Node's fetch() loop it drives a
@@ -67,6 +71,10 @@
  *        BLOCK_UNRESOLVED_RATIO - fail the run above this unresolved share (default 0.8)
  *        MAX_STALE_HOURS   - drop carried prices older than this to N/A (default 48)
  *        HISTORY_DAYS      - how much history to keep (default 30)
+ *        METRICS_FILE      - write {requests, rateLimited, elapsed_ms, priced,
+ *                            not_found, unresolved} here at run end; the judge
+ *                            reads it for its tie-breaks, the fetcher never
+ *                            reads it back
  *
  * Exits non-zero when too many names stay unresolved or a skin ends up with
  * no prices at all, so the workflow fails and no broken database is committed.
@@ -460,6 +468,7 @@ function loadPrevPrices() {
 }
 
 async function main() {
+  const runStart = Date.now();
   const prevDB = loadPrevPrices();
   const prevByBase = new Map();
   if (prevDB) for (const p of prevDB.prices || []) prevByBase.set(p.market_hash_name_base, p);
@@ -733,6 +742,26 @@ async function main() {
   // prices reflect the end of the run, and on a long (throttled) run the two
   // can differ by minutes.
   const historyCount = writeHistory(new Date(), prices, stPrices);
+
+  // The judge (scripts/judge_lanes.js) reads this file for its tie-breaks;
+  // the fetcher never reads it back.
+  if (process.env.METRICS_FILE) {
+    fs.writeFileSync(
+      process.env.METRICS_FILE,
+      JSON.stringify(
+        {
+          requests,
+          rateLimited,
+          elapsed_ms: Date.now() - runStart,
+          priced: lookup.size,
+          not_found: notFound.size,
+          unresolved: unresolved.length,
+        },
+        null,
+        2
+      )
+    );
+  }
 
   const cheap = [...prices].sort((a, b) => a.lowest_ask - b.lowest_ask)[0];
   const dear = [...prices].sort((a, b) => b.lowest_ask - a.lowest_ask)[0];

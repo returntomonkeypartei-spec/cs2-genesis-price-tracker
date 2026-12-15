@@ -3,11 +3,16 @@
  * Fetches current prices for the CS2 Genesis Terminal skins from the
  * official Steam Community Market and writes them to data/prices.json.
  *
- * NOTE: this is the FALLBACK fetcher. Production is
- * scripts/fetch_prices_playwright.js, which the workflow actually runs; it sends
- * real browser traffic and takes roughly a fifth of the 429s this one does from
- * a datacenter runner. Keep this working as a second transport (it needs no
- * Chromium download), but tune the Playwright variant first.
+ * This is a first-class lane of the multi-transport fetch race that
+ * .github/workflows/fetch-prices.yml runs: several Steam-only lanes — the
+ * Playwright variant on two runner pools plus this bare-HTTP fetcher on the
+ * same two pools — fetch in parallel, and a judge job (scripts/judge_lanes.js)
+ * commits the best one (most live cells, then fastest, then fewest 429s).
+ * This lane is the cheap option: no Chromium download, a 2-worker pool, and a
+ * small per-run request budget, so it also doubles as the probe lane that
+ * shows the judge whether the plain-HTTP pool is throttled at all. A
+ * healthy-day winner is usually a Playwright lane; this lane wins on days
+ * the browser traffic gets punished.
  *
  * Data source: https://steamcommunity.com/market/priceoverview/
  *   - public endpoint, no API key
@@ -27,13 +32,27 @@
  *        STEAM_CURRENCY    - Steam currency id (1 = USD, 3 = EUR, ...)
  *        REQUEST_DELAY_MS  - starting pause between requests (default 350)
  *        MAX_DELAY_MS      - cap for the adaptive backoff (default 2500)
+ *        ROUNDS            - retry passes over unresolved names (default 4)
+ *        MAX_REQUESTS      - hard cap on HTTP requests per run (default 300)
+ *        MAX_RUNTIME_MS    - sweep budget in ms (default 20 min)
+ *        BLOCK_UNRESOLVED_RATIO - fail the run above this unresolved share
+ *                                 (default 0.8, same as the Playwright fetcher)
+ *        MAX_STALE_HOURS   - drop carried prices older than this to N/A
+ *                             (default 48)
  *        HISTORY_DAYS      - how much history to keep (default 30)
+ *        METRICS_FILE      - write {requests, rateLimited, elapsed_ms, priced,
+ *                             not_found, unresolved} here after the run, for
+ *                             the judge job's tie-breaks
  *
- * Exits non-zero when Steam leaves too many names unresolved (over 30% here;
- * the production fetcher uses a looser threshold plus a stale-age cap, see
- * fetch_prices_playwright.js), when a skin ends up with no prices at all, or when
- * more than 25% of skins lose StatTrak, so the workflow fails and no broken
- * database is committed.
+ * Request headers are deliberately browser-shaped and static for the whole
+ * run (see BROWSER_HEADERS below): a custom bot user agent with no referer
+ * is the exact shape Steam's 429 storms key on, and randomizing the user
+ * agent per request is itself a bot signal, so the set is not randomized.
+ *
+ * Exits non-zero when Steam leaves more than BLOCK_UNRESOLVED_RATIO of the
+ * names unresolved, when a skin ends up with no prices at all, or when more
+ * than 25% of skins lose StatTrak, so the lane fails and the judge falls
+ * back to the other lanes — no broken database is ever committed.
  */
 "use strict";
 
@@ -52,16 +71,57 @@ const BASE_URL = "https://steamcommunity.com/market/priceoverview/";
 
 // Pacing tuned for maximum throughput on the GitHub runner: Steam 429s from
 // datacenter IPs are expected, so we recover quickly (short pauses, fast re-pace)
-// instead of stalling. The unresolved thresholds in main() still protect the
-// database when Steam genuinely refuses to serve us.
+// instead of stalling. The sweep budget (MAX_REQUESTS / MAX_RUNTIME_MS) and the
+// circuit breaker below stop a hard block early; the guards in main() still
+// protect the database when Steam genuinely refuses to serve us.
 const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 350); // ms between requests
 const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 2500);   // pacing cap when throttled
-const ROUNDS = 4;        // how many passes over unresolved names
+const ROUNDS = Number(process.env.ROUNDS || 4); // passes over unresolved names
 const COOLDOWN_MS = 10000; // pause between retry rounds (was 20s)
-const MAX_RUNTIME_MS = 30 * 60 * 1000; // absolute safety cap only; normal runs are a few minutes
+const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS || 20 * 60 * 1000); // sweep budget
+const MAX_REQUESTS = Number(process.env.MAX_REQUESTS || 300); // hard cap on requests per run
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
-const USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) genesis-price-tracker/1.0";
+/*
+ * How old a carried-forward price may get before we stop trusting it (same
+ * semantics as the Playwright fetcher): a carried value older than this is
+ * dropped to N/A instead of recycled, so a multi-day blackout cannot quietly
+ * pass itself off as live data. The per-skin guard in main() then fires for
+ * the skins whose whole column expired.
+ */
+const MAX_STALE_HOURS = Number(process.env.MAX_STALE_HOURS || 48);
+const BLOCK_RATIO = Number(process.env.BLOCK_UNRESOLVED_RATIO || 0.8); // fail above this unresolved share
+/*
+ * Circuit breaker: if Steam answers nothing for this many consecutive 429s
+ * before a single success, the runner IP pool is hard-blocked — more
+ * hammering only deepens the block and delays recovery, so stop the sweep
+ * early and let the names carry forward. Once some names ARE live, tolerate
+ * a longer storm before bailing. Same constants as the Playwright fetcher,
+ * shared across the 2-worker pool.
+ */
+const BLACKOUT_STREAK = 25; // 429s in a row, zero successes -> abort sweep
+const STORM_STREAK = 60; // 429s in a row despite earlier successes -> end sweep
+/*
+ * Browser-shaped request headers, held static for the whole run. A custom bot
+ * user agent with no referer is the exact shape Steam's 429 storms key on —
+ * the old "genesis-price-tracker/1.0" UA took ~5× the 429s of real browser
+ * traffic on the same runner pool — while randomizing the UA per request is
+ * itself a bot signal. So: one realistic current Chrome desktop UA and the
+ * headers a normal market-page visit carries, identical on every request.
+ */
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+  Accept: "application/json, text/plain, */*",
+  "Accept-Language": "en-US,en;q=0.9",
+  Referer: "https://steamcommunity.com/market/",
+  "Sec-Fetch-Dest": "empty",
+  "Sec-Fetch-Mode": "cors",
+  "Sec-Fetch-Site": "same-origin",
+  "sec-ch-ua": '"Chromium";v="138", "Google Chrome";v="138", "Not)A?Brand";v="99"',
+  "sec-ch-ua-mobile": "?0",
+  "sec-ch-ua-platform": '"Windows"',
+};
 
 /* Best condition first — the page stacks the columns in this exact order. */
 const WEARS = [
@@ -124,7 +184,11 @@ function parseMoney(s) {
 
 function parseVolume(s) {
   if (s == null) return null;
-  const n = Number(String(s).replace(/[^0-9]/g, ""));
+  const t = String(s).replace(/[^0-9]/g, "");
+  // An empty string is "no sales reported", not "0 sold" — Number("") is 0,
+  // which would show a fake 0 in the SOLD 24H column.
+  if (!t) return null;
+  const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -147,10 +211,21 @@ const jitter = (ms) => ms + Math.random() * ms * 0.3;
 let sharedDelay = MIN_DELAY;
 let requests = 0;
 let rateLimited = 0;
+/*
+ * Circuit-breaker state (shared by both workers, mirroring the Playwright
+ * fetcher): `throttleStreak` counts consecutive 429s and any live answer
+ * (including a "not on market" reply) resets it. Past BLACKOUT_STREAK with
+ * zero successes -> `blackout` (hard block: further requests would only
+ * deepen it); past STORM_STREAK even with earlier successes -> end the sweep.
+ */
+let throttleStreak = 0;
+let anySuccess = false;
+let blackout = false;
 const deadline = Date.now() + MAX_RUNTIME_MS;
 
 async function fetchOne(name) {
-  if (Date.now() > deadline) return { status: "timeout" };
+  if (blackout) return { status: "blocked" };
+  if (requests >= MAX_REQUESTS || Date.now() > deadline) return { status: "budget" };
   const url =
     BASE_URL +
     "?appid=730&currency=" + CURRENCY +
@@ -158,24 +233,31 @@ async function fetchOne(name) {
   requests++;
   try {
     const r = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": USER_AGENT,
-      },
+      headers: BROWSER_HEADERS,
       signal: AbortSignal.timeout(20_000),
     });
     if (r.status === 429) {
       rateLimited++;
+      throttleStreak++;
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay * 2, MIN_DELAY * 2));
+      const streakCap = anySuccess ? STORM_STREAK : BLACKOUT_STREAK;
+      if (throttleStreak >= streakCap) blackout = true;
       // One short pause, then we continue; repeated 429s keep pushing the
       // shared delay up to the cap, so we still respect sustained throttle.
       await sleep(jitter(sharedDelay));
-      return { status: "throttled" };
+      return { status: blackout ? "blocked" : "throttled" };
     }
     if (!r.ok) return { status: "http", reason: "HTTP " + r.status };
     const j = await r.json();
-    if (!j || !j.success) return { status: "missing" }; // not on the market -> N/A
+    if (!j || !j.success) {
+      // "Not on market" is a live answer from Steam, so it clears the streak.
+      anySuccess = true;
+      throttleStreak = 0;
+      return { status: "missing" };
+    }
     // Successful responses slowly relax the pacing again.
+    anySuccess = true;
+    throttleStreak = 0;
     sharedDelay = Math.max(MIN_DELAY, sharedDelay * 0.9);
     return { status: "ok", data: j };
   } catch (err) {
@@ -196,6 +278,7 @@ async function queryChunk(chunk) {
   let round = 0;
 
   let timedOut = false;
+  let stopped = null; // "blocked" (circuit breaker) or "budget" (request cap)
   while (retry.size && round < ROUNDS) {
     round++;
     const next = new Set();
@@ -211,6 +294,13 @@ async function queryChunk(chunk) {
         });
       } else if (res.status === "missing") {
         notFound.add(name);
+      } else if (res.status === "blocked" || res.status === "budget") {
+        // The breaker tripped or the request budget is spent: further rounds
+        // would only deepen the block / burn more budget, so stop the sweep.
+        // Unprocessed names fall out of `hits`/`notFound` below and carry
+        // forward like any unresolved name.
+        stopped = res.status;
+        break;
       } else {
         next.add(name);
       }
@@ -233,6 +323,7 @@ async function queryChunk(chunk) {
       if (res.status !== "throttled") await sleep(jitter(sharedDelay));
     }
     if (timedOut) break; // deadline passed: no point cooling off for more rounds
+    if (stopped) break; // breaker/budget: no more rounds at all
 
     if (next.size && round < ROUNDS) {
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay, MIN_DELAY * 2));
@@ -242,6 +333,16 @@ async function queryChunk(chunk) {
     retry = next;
   }
   process.stdout.write("\n");
+  if (stopped === "blocked") {
+    console.log(
+      `  ! circuit breaker: ${throttleStreak} consecutive rate-limits` +
+        (anySuccess
+          ? " (storm — ending sweep, the rest carry forward)"
+          : " with zero successes (hard block — the sweep would only deepen it)")
+    );
+  } else if (stopped === "budget") {
+    console.log(`  ! sweep budget spent (${requests} requests) — the rest carry forward`);
+  }
   // unresolved = everything in this chunk we did not classify. NOT `retry`:
   // on the deadline-exit path `retry` is the whole round and overlaps `hits`,
   // which reported e.g. "100 priced, 162 unresolved" out of 170 names.
@@ -357,6 +458,7 @@ function loadPrevPrices() {
 }
 
 async function main() {
+  const runStart = Date.now();
   const prevDB = loadPrevPrices();
 
   const names = [];
@@ -383,10 +485,10 @@ async function main() {
   // Steam sometimes simply has no listings for a wear of a rare skin; that's
   // fine and renders as N/A. Widespread failures are not fine: they mean we
   // were blocked, and committing that would fill the page with holes.
-  if (unresolved.length > names.length * 0.3) {
+  if (unresolved.length > names.length * BLOCK_RATIO) {
     throw new Error(
       `Steam left ${unresolved.length}/${names.length} names unresolved ` +
-        `(likely blocked) — refusing to write a partial database`
+        `(over ${Math.round(BLOCK_RATIO * 100)}% — likely blocked) — refusing to write a partial database`
     );
   } else {
     console.log(
@@ -404,6 +506,7 @@ async function main() {
   const prevFetchedAt = prevDB && prevDB.fetched_at ? prevDB.fetched_at : null;
   const unresolvedSet = new Set(unresolved);
   const carriedNames = new Set();
+  const expiredNames = new Set();
   function wearRows(base, toName) {
     const prevItem = prevByBase.get(base) || null;
     const prevSrc = prevItem ? (toName === mhnSt ? prevItem.st_wears : prevItem.wears) : null;
@@ -424,19 +527,27 @@ async function main() {
       if (unresolvedSet.has(name) && prevFetchedAt) {
         const p = prevRows.get(wear);
         if (p && p.price != null) {
-          carriedNames.add(name);
           // A previously carried value keeps its original stale_at so the
           // page's age-based fade keeps getting darker across runs; a value
           // that was live in the previous run is as old as that run.
           const staleAt = p.stale_at || prevFetchedAt;
-          return {
-            wear,
-            price: p.price,
-            price_cents: p.price_cents != null ? p.price_cents : Math.round(p.price * 100),
-            median_price: p.median_price,
-            volume_24h: p.volume_24h,
-            stale_at: staleAt,
-          };
+          const ageMs = Date.now() - (Date.parse(staleAt) || 0);
+          if (ageMs > MAX_STALE_HOURS * 3600 * 1000) {
+            // Past the carry-forward horizon: stop serving it and drop the
+            // cell to N/A instead of presenting a days-old price as market
+            // truth. The row falls through to the all-null return below.
+            expiredNames.add(name);
+          } else {
+            carriedNames.add(name);
+            return {
+              wear,
+              price: p.price,
+              price_cents: p.price_cents != null ? p.price_cents : Math.round(p.price * 100),
+              median_price: p.median_price,
+              volume_24h: p.volume_24h,
+              stale_at: staleAt,
+            };
+          }
         }
       }
       return { wear, price: null, price_cents: null, median_price: null, volume_24h: null };
@@ -533,6 +644,13 @@ async function main() {
         (carriedNames.size > 6 ? ", ..." : "")
     );
   }
+  if (expiredNames.size) {
+    console.log(
+      `  ${expiredNames.size} name(s) too old to carry (> ${MAX_STALE_HOURS}h) -> N/A: ` +
+        [...expiredNames].slice(0, 6).join(", ") +
+        (expiredNames.size > 6 ? ", ..." : "")
+    );
+  }
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
@@ -541,6 +659,26 @@ async function main() {
   // prices reflect the end of the run, and on a long (throttled) run the two
   // can differ by minutes.
   const historyCount = writeHistory(new Date(), prices, stPrices);
+
+  // The judge (scripts/judge_lanes.js) reads this file for its tie-breaks;
+  // the fetcher never reads it back.
+  if (process.env.METRICS_FILE) {
+    fs.writeFileSync(
+      process.env.METRICS_FILE,
+      JSON.stringify(
+        {
+          requests,
+          rateLimited,
+          elapsed_ms: Date.now() - runStart,
+          priced: lookup.size,
+          not_found: notFound.size,
+          unresolved: unresolved.length,
+        },
+        null,
+        2
+      )
+    );
+  }
 
   const cheap = [...prices].sort((a, b) => a.lowest_ask - b.lowest_ask)[0];
   const dear = [...prices].sort((a, b) => b.lowest_ask - a.lowest_ask)[0];
