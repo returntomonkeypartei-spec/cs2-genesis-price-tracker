@@ -79,7 +79,7 @@ Generated file — **never hand-edit it**.
 {
   "fetched_at": "…ISO…",
   "source": "https://steamcommunity.com/market/ (Steam Community Market)",
-  "currency": "USD",
+  "currency": "EUR",
   "volume_note": "volume_24h = units sold … (not active listings)",
   "prices": [
     {

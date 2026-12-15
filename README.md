@@ -42,8 +42,12 @@ index.html  — browser re-reads the database every 60 s
 - **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) runs
   the production fetcher (`scripts/fetch_prices_playwright.js`) which writes
   both `data/prices.json` and `data/history.json`, and commits both files back
-  to `main`. The commit is skipped when nothing changed, and a run that gets no live price at all
-  **fails the workflow** so no all-stale database is ever committed. It then
+  to `main`. The commit is skipped when nothing changed, and a run that can
+  deliver no usable database — **no live price at all**, or more than 80% of
+  names unresolved, or any skin with no price, or a quarter of the skins
+  missing StatTrak™ — **fails the workflow** so no broken or all-stale database
+  is ever committed. In between, whatever it did price is committed with the
+  missing names carried forward. It then
   always dispatches the Pages deploy, so the site republishes after every run.
 - **`index.html`** re-fetches the databases every 60 s and renders exactly what
   they contain: per weapon, two stacked condition columns (LOWEST PRICE and

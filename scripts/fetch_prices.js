@@ -260,9 +260,11 @@ async function fetchPool(names) {
 }
 
 /*
- * data/history.json — one snapshot per hourly window, 30 days deep. The bot runs
- * every 5 minutes, so without thinning we would store twelve times the points for
- * no extra shape on a 30-day chart.
+ * data/history.json — one snapshot per hourly window, 30 days deep. The bot
+ * fires more often than the 1-hour window (currently every 10 min), so without
+ * thinning the same hour would collect several near-duplicate points. Thinning
+ * keeps at most one entry per hour, so a 30-day chart is always ~720 points no
+ * matter how often the fetcher runs.
  */
 const HISTORY_MAX_POINTS = HISTORY_DAYS * 24;
 const HISTORY_WINDOW_MS = 60 * 60 * 1000; // keep at most one entry per hour
