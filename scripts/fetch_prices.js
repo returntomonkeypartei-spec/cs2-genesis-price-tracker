@@ -31,8 +31,9 @@
  *
  * Exits non-zero when Steam leaves too many names unresolved (over 30% here;
  * the production fetcher uses a looser threshold plus a stale-age cap, see
- * fetch_prices_playwright.js) or when a skin ends up with no prices at all, so
- * the workflow fails and no broken database is committed.
+ * fetch_prices_playwright.js), when a skin ends up with no prices at all, or when
+ * more than 25% of skins lose StatTrak, so the workflow fails and no broken
+ * database is committed.
  */
 "use strict";
 
@@ -354,7 +355,6 @@ function loadPrevPrices() {
 }
 
 async function main() {
-  const started = new Date();
   const prevDB = loadPrevPrices();
 
   const names = [];

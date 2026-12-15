@@ -333,10 +333,9 @@ td.trend{ min-width:122px; }
    (GitHub Actions, ~every 10 min). We re-read it every 60 s
    and render exactly what it contains.
    Trend sparklines come from data/history.json (one snapshot
-   per hour, 30-day window). That file does not exist yet on
-   GitHub Pages until the bot's first commit, so it is fetched
-   in its own try/catch: any failure just leaves the TREND
-   column showing -- and never touches the price rendering.
+   per hour, 30-day window). It is fetched in its own try/catch:
+   any failure just leaves the TREND column showing -- and
+   never touches the price rendering.
    ============================================================ */
 const DB = "data/prices.json";
 const HDB = "data/history.json";
@@ -648,13 +647,15 @@ function render(){
     " &nbsp;&bull;&nbsp; ";
 }
 
-/* show an error row when the DB can't be read */
+/* show an error row when the DB can't be read (debounced: keep at most one error row) */
 function showTableError(err){
   if(!latest) return;               // keep whatever we last rendered
   const tbody = document.getElementById("rows");
+  const existing = tbody.querySelector(".db-error-row");
+  if(existing) return;              // already showing an error banner
   const msg = err && err.message ? esc(err.message) : "unknown error";
   tbody.insertAdjacentHTML("afterbegin",
-    `<tr><td colspan="8" class="loading">DB READ FAILED (${msg}) &mdash; showing last good data &mdash; `+
+    `<tr class="db-error-row"><td colspan="8" class="loading">DB READ FAILED (${msg}) &mdash; showing last good data &mdash; `+
     `<a href="#" onclick="loadDB();return false;">[ RETRY NOW ]</a></td></tr>`);
 }
 

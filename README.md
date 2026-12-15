@@ -39,10 +39,10 @@ index.html  — browser re-reads the database every 60 s
   download (`npx playwright install chromium`); both
   happen in the workflow, not in the page. A fallback HTTP fetcher,
   `scripts/fetch_prices.js`, is kept in the repo as a second source.
-- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) installs
-  the Playwright toolchain, runs the fetcher, appends a price snapshot to
-  `data/history.json`, and commits both files back to `main`. The commit is
-  skipped when nothing changed, and a run that gets no live price at all
+- **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) runs
+  the production fetcher (`scripts/fetch_prices_playwright.js`) which writes
+  both `data/prices.json` and `data/history.json`, and commits both files back
+  to `main`. The commit is skipped when nothing changed, and a run that gets no live price at all
   **fails the workflow** so no all-stale database is ever committed. It then
   always dispatches the Pages deploy, so the site republishes after every run.
 - **`index.html`** re-fetches the databases every 60 s and renders exactly what

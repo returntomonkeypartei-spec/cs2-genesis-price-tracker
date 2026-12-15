@@ -219,7 +219,7 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 
 "Genesis Terminal" is the community name for the container from the **Genesis
 Collection** (17 community weapon skins — no knives or gloves). The exact 17 and
-their rarities are in `skins.json` and the `RARITY` map in `fetch_prices.js`;
+their rarities are in `skins.json` and the `RARITY` map in both fetchers;
 that list was cross-referenced against multiple sources, so don't "fix" it from
 memory. Rarity tiers used: Covert (2), Classified (3), Restricted (5), Mil-Spec (7).
 
