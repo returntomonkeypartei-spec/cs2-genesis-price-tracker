@@ -60,8 +60,11 @@ index.html  — browser re-reads the database every 60 s
   StatTrak™), the judge is a green no-op and the last-good database stays
   deployed. It then always dispatches the Pages deploy, so the site
   republishes after every run. A `vars.RACE_LANES` repo variable is the kill
-  switch: `unset`/`"4"` = full race, `"1"` = the Playwright baseline lane only,
-  `"0"` = pause.
+  switch (default-ON): `"0"` = pause, `"1"` = the Playwright baseline lane
+  only, `"4"` (or any other value) = full race. Note: the gate treats an
+  *absent* variable as "run the full race," but an absent variable was observed
+  (2026-12-15) to skip the whole run — so keep `RACE_LANES=4` set explicitly
+  for a reliable steady state.
 - **`index.html`** re-fetches the databases every 60 s and renders exactly what
   they contain: per weapon, two stacked condition columns (LOWEST PRICE and
   STATTRAK™, all 5 wears best-on-top, cheapest priced condition highlighted)

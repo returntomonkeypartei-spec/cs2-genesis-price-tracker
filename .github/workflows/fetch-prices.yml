@@ -28,11 +28,22 @@ name: Fetch Genesis prices
 # back onto itself.
 #
 # Kill switch: the repo variable vars.RACE_LANES (Settings -> Variables,
-# workflow scope):
-#   unset or "4" -> the full four-lane race
-#   "1"          -> baseline lane only (fetch-pw-ubuntu) — the pre-race shape
-#   "0"          -> pause: every lane and the judge are skipped, the site
-#                   keeps serving the last-good data
+# workflow scope). The gate is default-ON, so only "0" and "1" change
+# behaviour; everything else (incl. "4") runs the full race:
+#   "4" or any other value -> the full four-lane race
+#   "1"                   -> baseline lane only (fetch-pw-ubuntu) — the
+#                            pre-race shape
+#   "0"                   -> pause: every lane and the judge are skipped, the
+#                             site keeps serving the last-good data
+#   ABSENT variable       -> intended to behave like the full race, but on
+#                            2026-12-15 an ABSENT variable was OBSERVED to skip
+#                            the whole run (dispatches 49550037245 / 49551024075
+#                            / 49551226111: all five jobs skipped, including the
+#                            if: always() judge) — i.e. like "0". Explicitly
+#                            setting RACE_LANES=4 ran the full race
+#                            (run 49551385532). Keep RACE_LANES=4 set in the
+#                            steady state so the race does not depend on the
+#                            variable's absence.
 #
 # Runs are serialised per ref (concurrency group, cancel-in-progress: false),
 # so the next tick queues behind this one instead of piling more requests

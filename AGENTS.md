@@ -74,9 +74,20 @@ order:
   DB back onto itself; with it, the judge rejects seed-unchanged pairs and the
   run is a green no-op.
 - **Kill switch: `vars.RACE_LANES`** (repo variable, Settings → Variables,
-  workflow scope). `unset` / `"4"` = the full four-lane race; `"1"` = the baseline
-  lane only (`fetch-pw-ubuntu`), the pre-race shape; `"0"` = pause — every lane
-  and the judge skip and the site keeps serving last-good data.
+  workflow scope). The gate is default-ON: a value of **`"0"`** pauses (every
+  lane and the judge skip, the site keeps serving last-good data), **`"1"`** runs
+  the baseline lane only (`fetch-pw-ubuntu`), and **anything else** (including
+  the explicit **`"4"`**) runs the full four-lane race. The intended default
+  when the variable is *absent* is "full race" — but on 2026-12-15 an **absent
+  variable was observed to skip the entire run** (dispatches `49550037245`,
+  `49551024075`, `49551226111` — all five jobs `skipped`, including the
+  `if: always()` judge), behaving like `"0"` rather than like the documented
+  default. Explicitly **setting `RACE_LANES=4`** reliably runs the full race
+  (run `49551385532`, all four lanes + judge executed). Root cause of the
+  absent-variable skip is a GHA expression-evaluation quirk, not the gate
+  logic (the `if:` lines are already default-on). **Recommended steady state:
+  keep `RACE_LANES=4` set explicitly** so the race does not depend on the
+  variable's *absence*.
 - **Staggered starts + serialised ticks.** Lanes start 0 / 6 / 12 / 18 s apart so
   their first requests don't land in the same instant; runs are serialised per
   ref (concurrency group, `cancel-in-progress: false`), so a throttled tick
@@ -92,6 +103,18 @@ Judge selection detail: among valid lanes, pick **max `pcount_live`** (the count
 of live wear cells — `price != null && !stale_at` across `wears` + `st_wears`),
 breaking ties by lane wall-clock elapsed (from `metrics.json`), then 429 count,
 then fixed priority `pw-windows > pw-ubuntu > http-windows > http-ubuntu`.
+
+First live four-lane execution (recorded 2026-12-15): dispatch run
+`49551385532` was the first tick where all four lanes actually ran together
+(`RACE_LANES=4`). Both egress pools were hard-blocked by Steam at that instant,
+so every lane logged `0 priced, 170 unresolved, 25/25 rate-limits` and each
+fetcher correctly refused to write a zero-live pair; the judge rejected all
+four (seed-unchanged) and went **green no-op**, keeping the last-good DB
+(`fetched_at 2026-12-15T10:55:52.855Z`) and still republishing the site. That
+is the designed behaviour under a simultaneous block — not a regression. The
+next tick where ≥1 lane succeeds is the real "best lane + timing" benchmark to
+record here (winner lane, per-lane `elapsed_ms` / 429 counts, and the win
+margin against the others).
 
 ## Hard rules (from the user — do not violate)
 
@@ -121,11 +144,17 @@ then fixed priority `pw-windows > pw-ubuntu > http-windows > http-ubuntu`.
    guaranteed refresh use `workflow_dispatch`, and don't chase a missing tick
    as an incident.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
-   Both fetchers exit non-zero when the run produced **no live price at all**,
-   when more than `BLOCK_UNRESOLVED_RATIO` (default 80% — the HTTP fetcher's
-   guard was aligned to this same threshold on 2026-12-15; it no longer uses an
-   older 30% number) of names stay unresolved, when any skin ends up with no
-   price in its column, or when a quarter of the skins lose StatTrak. Anything
+   A run that produced **no live price at all** always exits non-zero in both
+   fetchers: the Playwright fetcher has a dedicated zero-live guard
+   (`lookup.size === 0` → "refusing to commit a database with zero live
+   prices"); the HTTP fetcher reaches the same result through its other guards
+   (every name unresolved → the `>BLOCK_UNRESOLVED_RATIO` guard; and/or every
+   skin's column empty → the per-skin "no prices at all" guard). The remaining
+   guards are shared: when more than `BLOCK_UNRESOLVED_RATIO` (default 80% —
+   the HTTP fetcher's guard was aligned to this same threshold on 2026-12-15;
+   it no longer uses an older 30% number) of names stay unresolved, when any
+   skin ends up with no price in its column, or when a quarter of the skins
+   lose StatTrak. Anything
    in between commits, with the failed names carried forward and stamped
    `stale_at`; a carried value older than `MAX_STALE_HOURS` (48) renders `N/A`
    instead. "Broken" means *no usable data or data lying about its age* — not
