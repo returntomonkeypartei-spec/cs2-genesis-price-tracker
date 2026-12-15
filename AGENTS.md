@@ -212,9 +212,9 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   the old single-job shape raced the artifact-metadata lookup:
   `deploy-pages` looked up the artifact ~0.2 s after `upload-pages-artifact`
   finished, inside the propagation window. Runs `49523907648` (10:56Z) and
-  `49529648817` (11:29Z, 2026-12-15) failed exactly that way back-to-back —
-  not a transient flake but a structural race, and the root cause of the
-  intermittent red Pages deploys. Split into two jobs (GitHub's own
+  `49529648817` (11:29Z, 2026-12-15) failed exactly that way, with green
+  deploys in between — the race is probabilistic (it only loses when metadata
+  propagation lags), which is what made the reds look random. Split into two jobs (GitHub's own
   recommended Pages pattern) so the deploy job only starts once the upload
   job, and therefore the artifact, is fully committed. Do **not** merge the
   two jobs back into one.
