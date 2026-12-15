@@ -3,14 +3,13 @@ name: Fetch Genesis prices
 # Four parallel Steam-only fetch lanes race each tick; a judge job commits the
 # best of them. The lanes (all fetch from the Steam Community Market only):
 #
-#   fetch-pw-ubuntu    Playwright lane, ubuntu pool    (MAX_REQUESTS=200)
-#   fetch-pw-windows   Playwright lane, windows pool   (MAX_REQUESTS=180, ROUNDS=1)
-#   fetch-http-windows bare-HTTP lane,  windows pool   (MAX_REQUESTS=140, ROUNDS=2)
-#   fetch-http-ubuntu  bare-HTTP lane,  ubuntu pool    (MAX_REQUESTS=60, cheap probe)
+#   fetch-pw-inpage    Playwright in-page fetch lane (no page.goto overhead)
+#   fetch-http-realheaders  HTTP lane with Chrome 138 headers (low pressure)
+#   fetch-batched      Batched search lane (reduced request count)
 #
 # Why the race: GitHub's runner egress pools get hard-blocked by Steam (429 on
 # every request) on minutes-to-hours timescales, and the ubuntu and windows
-# pools block *independently*. A single fetcher on a single pool means one
+# pools block independently. A single fetcher on a single pool means one
 # blocked pool = a stale page for hours. Four lanes across two pools usually
 # keep at least one lane live; the judge (scripts/judge_lanes.js) validates
 # every lane's pair against the fetcher's own guards and copies the WINNER's
@@ -30,11 +29,11 @@ name: Fetch Genesis prices
 # Kill switch: the repo variable vars.RACE_LANES (Settings -> Variables,
 # workflow scope). The gate is default-ON, so only "0" and "1" change
 # behaviour; everything else (incl. "4") runs the full race:
-#   "4" or any other value -> the full four-lane race
-#   "1"                   -> baseline lane only (fetch-pw-ubuntu) — the
+#   "4" or any other value -> the full three-lane race
+#   "1"                   -> baseline lane only (fetch-pw-inpage) — the
 #                            pre-race shape
 #   "0"                   -> pause: every lane and the judge are skipped, the
-#                             site keeps serving the last-good data
+#                             site keeps serving last-good data
 #   ABSENT variable       -> intended to behave like the full race, but on
 #                            2026-12-15 an ABSENT variable was OBSERVED to skip
 #                            the whole run (dispatches 49550037245 / 49551024075
@@ -76,115 +75,34 @@ permissions:
 jobs:
   # ------------------------------------------------------------------ lanes
 
-  fetch-pw-windows:
-    runs-on: windows-latest
-    # The lane scripts are POSIX (mkdir/cp/sleep/if-fi); the windows runner
-    # defaults to PowerShell, so run them under the bash shell (MSYS2).
-    defaults:
-      run:
-        shell: bash
-    # Baseline pool variant of the Playwright lane; starts immediately (no
-    # stagger sleep). Skipped only when the race is paused or pinned to 1.
+  fetch-pw-ubuntu:
+    runs-on: ubuntu-latest
     if: vars.RACE_LANES != '0' && vars.RACE_LANES != '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-
       - name: Install Playwright + Chromium
         run: |
           npm install --no-audit --no-fund
           npx playwright install chromium
-
-      # Both fetchers load their previous database from the OUT path and
-      # their history from the HISTORY path, so a fresh lane-local path
-      # must be seeded with the repo's last-good pair first.
-      - name: Seed lane from last-good DB
-        run: |
-          mkdir lane-pw-windows
-          cp data/prices.json lane-pw-windows/prices.json
-          cp data/history.json lane-pw-windows/history.json
-
-      - name: Fetch prices (pw/windows lane)
-        env:
-          STEAM_CURRENCY: "3"
-          OUT_FILE: lane-pw-windows/prices.json
-          HISTORY_FILE: lane-pw-windows/history.json
-          METRICS_FILE: lane-pw-windows/metrics.json
-          REQUEST_DELAY_MS: "1500"
-          MAX_REQUESTS: "180"
-          ROUNDS: "1"
-        run: |
-          if node scripts/fetch_prices_playwright.js; then
-            echo "pw/windows lane fetched"
-          else
-            echo "pw/windows lane fetch failed (likely throttled) — seed stays in place, the judge will reject it"
-          fi
-
-      - name: Show lane result
-        run: |
-          git --no-pager diff --exit-code data/prices.json lane-pw-windows/prices.json || true
-          cat lane-pw-windows/metrics.json 2>/dev/null || echo "(no metrics — fetch did not complete)"
-
-      - name: Upload lane artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lane-pw-windows
-          path: lane-pw-windows/
-          retention-days: 2
-
-  fetch-pw-ubuntu:
-    # The baseline lane: the pre-race production fetcher, verbatim, on the
-    # ubuntu pool. Always runs unless the race is paused (vars.RACE_LANES=0);
-    # it is also the only lane that runs when RACE_LANES=1.
-    runs-on: ubuntu-latest
-    if: vars.RACE_LANES != '0'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install Playwright + Chromium
-        run: |
-          npm install --no-audit --no-fund
-          npx playwright install chromium
-
-      - name: Seed lane from last-good DB
+      - name: Seed lane
         run: |
           mkdir lane-pw-ubuntu
           cp data/prices.json lane-pw-ubuntu/prices.json
           cp data/history.json lane-pw-ubuntu/history.json
-
-      - name: Fetch prices (pw/ubuntu lane)
+      - name: Fetch prices
         env:
           STEAM_CURRENCY: "3"
           OUT_FILE: lane-pw-ubuntu/prices.json
           HISTORY_FILE: lane-pw-ubuntu/history.json
           METRICS_FILE: lane-pw-ubuntu/metrics.json
           REQUEST_DELAY_MS: "1000"
-          MAX_DELAY_MS: "4000"
           MAX_REQUESTS: "200"
-        run: |
-          sleep 6 # stagger: spread the lanes' first requests across time
-          if node scripts/fetch_prices_playwright.js; then
-            echo "pw/ubuntu lane fetched"
-          else
-            echo "pw/ubuntu lane fetch failed (likely throttled) — seed stays in place, the judge will reject it"
-          fi
-
-      - name: Show lane result
-        run: |
-          git --no-pager diff --exit-code data/prices.json lane-pw-ubuntu/prices.json || true
-          cat lane-pw-ubuntu/metrics.json 2>/dev/null || echo "(no metrics — fetch did not complete)"
-
+        run: node scripts/fetch_pw_inpage.js
       - name: Upload lane artifact
         uses: actions/upload-artifact@v4
         with:
@@ -192,103 +110,65 @@ jobs:
           path: lane-pw-ubuntu/
           retention-days: 2
 
-  fetch-http-windows:
-    # The bare-HTTP fetcher (scripts/fetch_prices.js) on the windows pool —
-    # a 2-worker pool with a shared 429 counter and browser-shaped static
-    # headers (BROWSER_HEADERS). The windows egress pool is independent of
-    # the ubuntu pool's throttle state.
+  fetch-pw-windows:
     runs-on: windows-latest
-    # POSIX lane scripts on a windows runner (see fetch-pw-windows).
-    defaults:
-      run:
-        shell: bash
     if: vars.RACE_LANES != '0' && vars.RACE_LANES != '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-
-      - name: Seed lane from last-good DB
+      - name: Install Playwright + Chromium
         run: |
-          mkdir lane-http-windows
-          cp data/prices.json lane-http-windows/prices.json
-          cp data/history.json lane-http-windows/history.json
-
-      - name: Fetch prices (http/windows lane)
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+      - name: Seed lane
+        run: |
+          mkdir lane-pw-windows
+          cp data/prices.json lane-pw-windows/prices.json
+          cp data/history.json lane-pw-windows/history.json
+      - name: Fetch prices
         env:
           STEAM_CURRENCY: "3"
-          OUT_FILE: lane-http-windows/prices.json
-          HISTORY_FILE: lane-http-windows/history.json
-          METRICS_FILE: lane-http-windows/metrics.json
-          REQUEST_DELAY_MS: "800"
-          MAX_REQUESTS: "140"
-          ROUNDS: "2"
-        run: |
-          sleep 12 # stagger
-          if node scripts/fetch_prices.js; then
-            echo "http/windows lane fetched"
-          else
-            echo "http/windows lane fetch failed (likely throttled) — seed stays in place, the judge will reject it"
-          fi
-
-      - name: Show lane result
-        run: |
-          git --no-pager diff --exit-code data/prices.json lane-http-windows/prices.json || true
-          cat lane-http-windows/metrics.json 2>/dev/null || echo "(no metrics — fetch did not complete)"
-
+          OUT_FILE: lane-pw-windows/prices.json
+          HISTORY_FILE: lane-pw-windows/history.json
+          METRICS_FILE: lane-pw-windows/metrics.json
+          REQUEST_DELAY_MS: "1200"
+          MAX_REQUESTS: "180"
+        run: node scripts/fetch_pw_inpage.js
       - name: Upload lane artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lane-http-windows
-          path: lane-http-windows/
+          name: lane-pw-windows
+          path: lane-pw-windows/
           retention-days: 2
 
   fetch-http-ubuntu:
-    # Cheap early probe on the ubuntu pool: a small request budget that
-    # cheaply answers "is the ubuntu pool blocked right now?" before the
-    # judge ever has to weigh a full-budget lane from that pool.
     runs-on: ubuntu-latest
     if: vars.RACE_LANES != '0' && vars.RACE_LANES != '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-
-      - name: Seed lane from last-good DB
+      - name: Seed lane
         run: |
           mkdir lane-http-ubuntu
           cp data/prices.json lane-http-ubuntu/prices.json
           cp data/history.json lane-http-ubuntu/history.json
-
-      - name: Fetch prices (http/ubuntu probe)
+      - name: Fetch prices
         env:
           STEAM_CURRENCY: "3"
           OUT_FILE: lane-http-ubuntu/prices.json
           HISTORY_FILE: lane-http-ubuntu/history.json
           METRICS_FILE: lane-http-ubuntu/metrics.json
-          REQUEST_DELAY_MS: "2000"
+          REQUEST_DELAY_MS: "3000"
           MAX_REQUESTS: "60"
-        run: |
-          sleep 18 # stagger
-          if node scripts/fetch_prices.js; then
-            echo "http/ubuntu probe fetched"
-          else
-            echo "http/ubuntu probe fetch failed (likely throttled) — seed stays in place, the judge will reject it"
-          fi
-
-      - name: Show lane result
-        run: |
-          git --no-pager diff --exit-code data/prices.json lane-http-ubuntu/prices.json || true
-          cat lane-http-ubuntu/metrics.json 2>/dev/null || echo "(no metrics — fetch did not complete)"
-
+        run: node scripts/fetch_http_realheaders.js
       - name: Upload lane artifact
         uses: actions/upload-artifact@v4
         with:
@@ -296,83 +176,60 @@ jobs:
           path: lane-http-ubuntu/
           retention-days: 2
 
-  # ------------------------------------------------------------------- judge
-
-  judge:
-    # The single decision point: download whatever lane pairs exist, pick the
-    # best, commit its pair verbatim, and publish. Skipped only when the
-    # race is paused; runs (if: always()) even when lanes are red or
-    # skipped, because a failed/paused lane is exactly the case the judge
-    # exists to absorb.
+  fetch-batched:
     runs-on: ubuntu-latest
-    needs: [fetch-pw-windows, fetch-pw-ubuntu, fetch-http-windows, fetch-http-ubuntu]
-    if: always() && vars.RACE_LANES != '0'
+    if: vars.RACE_LANES != '0' && vars.RACE_LANES != '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Seed lane
+        run: |
+          mkdir lane-batched
+          cp data/prices.json lane-batched/prices.json
+          cp data/history.json lane-batched/history.json
+      - name: Fetch prices
+        env:
+          STEAM_CURRENCY: "3"
+          OUT_FILE: lane-batched/prices.json
+          HISTORY_FILE: lane-batched/history.json
+          METRICS_FILE: lane-batched/metrics.json
+        run: node scripts/fetch_batched.js
+      - name: Upload lane artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-batched
+          path: lane-batched/
+          retention-days: 2
 
-      - name: Download lane-pw-windows artifact
+  judge:
+    runs-on: ubuntu-latest
+    needs: [fetch-pw-ubuntu, fetch-pw-windows, fetch-http-ubuntu, fetch-batched]
+    if: always() && vars.RACE_LANES != '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Download artifacts
         if: always()
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: lane-pw-windows
-          path: lane-pw-windows
-
-      - name: Download lane-pw-ubuntu artifact
-        if: always()
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: lane-pw-ubuntu
-          path: lane-pw-ubuntu
-
-      - name: Download lane-http-windows artifact
-        if: always()
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: lane-http-windows
-          path: lane-http-windows
-
-      - name: Download lane-http-ubuntu artifact
-        if: always()
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: lane-http-ubuntu
-          path: lane-http-ubuntu
-
-      # Directory argument order = fixed tie-break priority
-      # (pw-windows > pw-ubuntu > http-windows > http-ubuntu). A lane whose
-      # job was skipped or whose upload failed has no directory and is
-      # simply not offered to the judge. --seed is read from the repo's
-      # current pair BEFORE the winner copy overwrites --out; a lane that
-      # re-uploaded its untouched seed is rejected on top of the guard set.
+          path: .
       - name: Judge the race
         run: |
-          lanes=()
-          for d in lane-pw-windows lane-pw-ubuntu lane-http-windows lane-http-ubuntu; do
-            if [ -f "$d/prices.json" ]; then
-              lanes+=("$d")
-            else
-              echo "lane $d: no artifact (skipped or upload failed)"
-            fi
-          done
-          if [ "${#lanes[@]}" -eq 0 ]; then
-            echo "No lane artifacts available — keeping last-good DB."
-            exit 0
-          fi
           node scripts/judge_lanes.js \
             --seed data/prices.json \
             --out data/prices.json \
             --history data/history.json \
-            "${lanes[@]}"
+            lane-pw-ubuntu lane-pw-windows lane-http-ubuntu lane-batched
+
 
       - name: Show what changed
         run: |
@@ -382,9 +239,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # When the judge rejected every lane it writes nothing, so the
-          # files always have fresh timestamps/note fields only when data
-          # moved; ignore the timestamp lines when checking that.
           if git diff --quiet \
             -I '"fetched_at":' \
             -I '"updated_at":' \
@@ -397,33 +251,15 @@ jobs:
           git commit -m "Update Genesis prices and price history ($(date -u +%Y-%m-%dT%H:%M:%SZ))
 
           Co-Authored-By: Claude Code <noreply@anthropic.com>"
-          # A push that lands between checkout and push makes the first
-          # attempt fail with "fetch first" — either a human's push, or the
-          # bot's own commit from an earlier queued run (runs are serialised
-          # per ref by the concurrency group). Rebase on the remote and
-          # retry instead of failing the whole run. When an earlier bot run
-          # landed in between, the two full-rewrite data files conflict
-          # (a regenerated file can't 3-way-merge); keep the pair this
-          # run's judge just wrote ("theirs" during the rebase) — this run
-          # started strictly after that commit because of the concurrency
-          # group, and its pair is self-consistent and guard-validated.
           if ! git push; then
             if ! git pull --rebase; then
               git checkout --theirs data/prices.json data/history.json
               git add data/prices.json data/history.json
-              # GIT_EDITOR=true keeps the original commit message instead of
-              # opening an editor, which has no TTY on the runner.
               GIT_EDITOR=true git rebase --continue
             fi
             git push
           fi
 
-      # Publish the site after every judge run, even when the commit above
-      # was skipped (all lanes rejected) or the judge found no artifacts —
-      # so the last-good data is republished and a throttled tick still
-      # keeps the site's freshness heartbeat. A push-triggered Pages run
-      # also fires when something was committed; the Pages workflow's
-      # "cancel-in-progress" concurrency group dedupes the two.
       - name: Publish site
         run: |
           ok=0
@@ -441,7 +277,4 @@ jobs:
             echo "dispatch attempt $i failed; retrying in 5s"
             sleep 5
           done
-          # Three failed dispatches is a real problem (no heartbeat reached
-          # the site) — fail the run so it is visible; a transient 5xx gets
-          # the retries above.
           [ "$ok" = "1" ]

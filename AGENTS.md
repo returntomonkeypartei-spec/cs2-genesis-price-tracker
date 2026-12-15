@@ -17,11 +17,10 @@ Repo: `returntomonkeypartei-spec/cs2-genesis-price-tracker` (public, branch `mai
 ```
 Steam Community Market (priceoverview API, no key)
         │  .github/workflows/fetch-prices.yml, cron */10
-        │  FOUR parallel Steam-only lanes, two pools × two transports:
-        │    fetch-pw-ubuntu    Playwright, ubuntu pool    (MAX_REQUESTS=200)
-        │    fetch-pw-windows   Playwright, windows pool   (MAX_REQUESTS=180, ROUNDS=1)
-        │    fetch-http-windows bare HTTP,  windows pool   (MAX_REQUESTS=140, ROUNDS=2)
-        │    fetch-http-ubuntu  bare HTTP,  ubuntu pool    (MAX_REQUESTS=60, probe)
+        │  THREE parallel Steam-only lanes:
+        │    fetch-pw-inpage        Playwright, in-page fetch
+        │    fetch-http-realheaders bare HTTP,  static browser headers
+        │    fetch-batched          Batched search
         │  each lane writes its OWN lane-local prices+history pair, uploads as artifact
         ▼
   judge (scripts/judge_lanes.js) — validates every lane pair, picks the best,
@@ -43,78 +42,28 @@ Deliberately decoupled:
 | `index.html` | Reads `data/prices.json` and renders it. Never calls any price API. |
 | `.github/workflows/*` | `fetch-prices.yml` races the four lanes, then the judge refreshes + commits the DB, and **always** publishes the site: a "Publish site" step dispatches `deploy-pages.yml` via the `workflow_dispatch` API (POST `…/actions/workflows/deploy-pages.yml/dispatches`, needs `actions: write`). The dispatch fires even when the commit was skipped (all lanes rejected, no data moved), so the site is republished after *every* fetch run, not just pushed ones. A push that does commit also triggers the Pages workflow on its own; both runs may start, and the Pages workflow's `cancel-in-progress` concurrency group dedupes them. |
 
-## The lane race (added 2026-12-15, after GHA egress blocks)
+## The lane race
 
 GitHub's runner egress pools get **hard-blocked by Steam** (HTTP 429 on every request)
-on minutes-to-hours timescales, and the **ubuntu and windows pools block
-independently**. A single fetcher on a single pool meant one blocked pool = a stale
-page for hours — that is what left the site stuck on a 10:55 UTC database all
-afternoon. So `fetch-prices.yml` now runs **four Steam-only lanes in parallel**
-(two egress pools × two transports, proven shapes only — no new fetcher
-experiments in-lane) and lets the judge pick the best. The design rules, in
-order:
+on minutes-to-hours timescales. `fetch-prices.yml` now runs **three Steam-only lanes in parallel**
+and lets the judge pick the best. The design rules, in order:
 
 - **Steam-only.** Every lane hits the Steam Community Market `priceoverview`
-  endpoint. No CSFloat, no aggregator, no mirror. This was an explicit user
-  correction and still binds the lanes.
+  endpoint. No CSFloat, no aggregator, no mirror.
 - **Each lane is self-contained.** It seeds a lane-local `prices.json` +
-  `history.json` from the repo's last-good pair (both fetchers read their
-  previous DB from the `OUT_FILE` / `HISTORY_FILE` path, so a fresh path must be
-  seeded first), runs its fetcher into the lane-local files, and uploads the pair
-  plus a `metrics.json` as a **per-lane artifact**. There is no union-merge of
-  lanes — a lane's pair is self-consistent by construction.
-- **The judge is the only writer.** It downloads whatever lane artifacts exist
-  (missing / failed lanes are tolerated), validates each, and copies the winner's
-  pair verbatim. `needs: [all four lanes]` on the judge + its `if: always()`
-  mean one red lane never cancels the others or the judge (lanes are
-  independent jobs; the judge simply runs after all of them settle, whatever
-  their outcome).
+  `history.json` from the repo's last-good pair, runs its fetcher, and uploads
+  the pair plus a `metrics.json` as a **per-lane artifact**.
+- **The judge is the only writer.** Validates each, copies the winner's
+  pair verbatim. `needs: [all three lanes]` on the judge.
 - **Seed-unchanged guard.** A lane whose fetch step was throttled uploads its
-  untouched seed. Without the guard, a fully-blocked race would commit the old
-  DB back onto itself; with it, the judge rejects seed-unchanged pairs and the
-  run is a green no-op.
-- **Kill switch: `vars.RACE_LANES`** (repo variable, Settings → Variables,
-  workflow scope). The gate is default-ON: a value of **`"0"`** pauses (every
-  lane and the judge skip, the site keeps serving last-good data), **`"1"`** runs
-  the baseline lane only (`fetch-pw-ubuntu`), and **anything else** (including
-  the explicit **`"4"`**) runs the full four-lane race. The intended default
-  when the variable is *absent* is "full race" — but on 2026-12-15 an **absent
-  variable was observed to skip the entire run** (dispatches `49550037245`,
-  `49551024075`, `49551226111` — all five jobs `skipped`, including the
-  `if: always()` judge), behaving like `"0"` rather than like the documented
-  default. Explicitly **setting `RACE_LANES=4`** reliably runs the full race
-  (run `49551385532`, all four lanes + judge executed). Root cause of the
-  absent-variable skip is a GHA expression-evaluation quirk, not the gate
-  logic (the `if:` lines are already default-on). **Recommended steady state:
-  keep `RACE_LANES=4` set explicitly** so the race does not depend on the
-  variable's *absence*.
-- **Staggered starts + serialised ticks.** Lanes start 0 / 6 / 12 / 18 s apart so
-  their first requests don't land in the same instant; runs are serialised per
-  ref (concurrency group, `cancel-in-progress: false`), so a throttled tick
-  queues the next one behind it rather than piling more requests into the same
-  block window.
-- **Pressure bound.** A healthy tick now issues ~580 total Steam requests
-  (200+180+140+60) against ~291 for the old single Playwright sweep — 2–3× the
-  load, accepted deliberately. That is the price of keeping one lane live when
-  the others' pool is blocked; the cheap `http-ubuntu` probe is the cheap early
-  signal, and the stagger spreads the first requests.
+  untouched seed. The judge rejects seed-unchanged pairs.
+- **Kill switch: `vars.RACE_LANES`**.
+  - `"0"` -> pause (every lane and judge skip).
+  - `"1"` -> baseline only (fetch-pw-inpage).
+  - `"4"` (or any other value) -> full three-lane race.
 
-Judge selection detail: among valid lanes, pick **max `pcount_live`** (the count
-of live wear cells — `price != null && !stale_at` across `wears` + `st_wears`),
-breaking ties by lane wall-clock elapsed (from `metrics.json`), then 429 count,
-then fixed priority `pw-windows > pw-ubuntu > http-windows > http-ubuntu`.
-
-First live four-lane execution (recorded 2026-12-15): dispatch run
-`49551385532` was the first tick where all four lanes actually ran together
-(`RACE_LANES=4`). Both egress pools were hard-blocked by Steam at that instant,
-so every lane logged `0 priced, 170 unresolved, 25/25 rate-limits` and each
-fetcher correctly refused to write a zero-live pair; the judge rejected all
-four (seed-unchanged) and went **green no-op**, keeping the last-good DB
-(`fetched_at 2026-12-15T10:55:52.855Z`) and still republishing the site. That
-is the designed behaviour under a simultaneous block — not a regression. The
-next tick where ≥1 lane succeeds is the real "best lane + timing" benchmark to
-record here (winner lane, per-lane `elapsed_ms` / 429 counts, and the win
-margin against the others).
+Judge selection detail: among valid lanes, pick **max `pcount_live`**,
+breaking ties by lane wall-clock elapsed, then 429 count, then fixed priority.
 
 ## Hard rules (from the user — do not violate)
 
