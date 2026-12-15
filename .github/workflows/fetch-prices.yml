@@ -115,6 +115,7 @@ jobs:
           OUT_FILE: lane-pw-windows/prices.json
           HISTORY_FILE: lane-pw-windows/history.json
           METRICS_FILE: lane-pw-windows/metrics.json
+          REQUEST_DELAY_MS: "1500"
           MAX_REQUESTS: "180"
           ROUNDS: "1"
         run: |
@@ -168,6 +169,8 @@ jobs:
           OUT_FILE: lane-pw-ubuntu/prices.json
           HISTORY_FILE: lane-pw-ubuntu/history.json
           METRICS_FILE: lane-pw-ubuntu/metrics.json
+          REQUEST_DELAY_MS: "1000"
+          MAX_DELAY_MS: "4000"
           MAX_REQUESTS: "200"
         run: |
           sleep 6 # stagger: spread the lanes' first requests across time
@@ -221,6 +224,7 @@ jobs:
           OUT_FILE: lane-http-windows/prices.json
           HISTORY_FILE: lane-http-windows/history.json
           METRICS_FILE: lane-http-windows/metrics.json
+          REQUEST_DELAY_MS: "800"
           MAX_REQUESTS: "140"
           ROUNDS: "2"
         run: |
@@ -270,6 +274,7 @@ jobs:
           OUT_FILE: lane-http-ubuntu/prices.json
           HISTORY_FILE: lane-http-ubuntu/history.json
           METRICS_FILE: lane-http-ubuntu/metrics.json
+          REQUEST_DELAY_MS: "2000"
           MAX_REQUESTS: "60"
         run: |
           sleep 18 # stagger
