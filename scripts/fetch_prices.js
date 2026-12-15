@@ -3,6 +3,12 @@
  * Fetches current prices for the CS2 Genesis Terminal skins from the
  * official Steam Community Market and writes them to data/prices.json.
  *
+ * NOTE: this is the FALLBACK fetcher. Production is
+ * scripts/fetch_prices_playwright.js, which the workflow actually runs; it sends
+ * real browser traffic and takes roughly a fifth of the 429s this one does from
+ * a datacenter runner. Keep this working as a second transport (it needs no
+ * Chromium download), but tune the Playwright variant first.
+ *
  * Data source: https://steamcommunity.com/market/priceoverview/
  *   - public endpoint, no API key
  *   - one request per (skin, wear), normal and StatTrak
@@ -23,9 +29,10 @@
  *        MAX_DELAY_MS      - cap for the adaptive backoff (default 2500)
  *        HISTORY_DAYS      - how much history to keep (default 30)
  *
- * Exits non-zero when Steam leaves too many names unresolved or a skin ends
- * up with no prices at all, so the workflow fails and no broken database is
- * committed.
+ * Exits non-zero when Steam leaves too many names unresolved (over 30% here;
+ * the production fetcher uses a looser threshold plus a stale-age cap, see
+ * fetch_prices_playwright.js) or when a skin ends up with no prices at all, so
+ * the workflow fails and no broken database is committed.
  */
 "use strict";
 
@@ -83,9 +90,11 @@ function parseMoney(s) {
   if (s == null) return null;
   const cleaned = String(s).replace(/[^0-9.,]/g, "");
   if (!cleaned) return null;
-  // A trailing comma + two digits with no dot means a European decimal comma.
-  // If a dot and comma both exist, we need to decide which is the decimal.
-  // Usually, the last one is the decimal.
+  // If a dot and comma both exist, the last one is the decimal point.
+  // If only one kind of separator is present, we have to decide: Steam
+  // prices carry at most two decimal places, so a group of exactly three
+  // digits after the last separator is a thousands separator ("1.234 €" or
+  // "$1,234"), not a decimal ("1.23" or "1234,56").
   const lastDot = cleaned.lastIndexOf(".");
   const lastComma = cleaned.lastIndexOf(",");
   let normalized = cleaned;
@@ -98,12 +107,15 @@ function parseMoney(s) {
       normalized = cleaned.replace(/,/g, "");
     }
   } else if (lastComma > -1) {
-    // Only comma: check if it's decimal
-    // If it's 1234,56 or 1,234 (could be thousands)
-    // Assume last comma is decimal if only one comma at end
-    normalized = cleaned.replace(",", ".");
-  } else {
-    normalized = cleaned.replace(/,/g, "");
+    // Comma only: "1234,56" (decimal) vs. "1,234" (thousands separator).
+    const group = cleaned.length - lastComma - 1; // digits after the last comma
+    normalized = group === 3
+      ? cleaned.replace(/,/g, "") // "1,234" -> 1234
+      : cleaned.replace(/,/g, "."); // "1234,56" -> 1234.56
+  } else if (lastDot > -1) {
+    // Dot only: "1.234" (thousands separator, EUR whole thousand) vs. "12.34".
+    const group = cleaned.length - lastDot - 1; // digits after the last dot
+    normalized = group === 3 ? cleaned.replace(/\./g, "") : cleaned; // "1.234" -> 1234
   }
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
@@ -214,7 +226,10 @@ async function queryChunk(chunk) {
         timedOut = true;
         break;
       }
-      await sleep(jitter(sharedDelay));
+      // Throttled requests already took their (doubled-delay) pause inside
+      // fetchOne; only fresh/other requests take the regular inter-request
+      // pause, so a 429 never double-pauses the worker.
+      if (res.status !== "throttled") await sleep(jitter(sharedDelay));
     }
     if (timedOut) break; // deadline passed: no point cooling off for more rounds
 
@@ -226,7 +241,11 @@ async function queryChunk(chunk) {
     retry = next;
   }
   process.stdout.write("\n");
-  return { hits, notFound, unresolved: [...retry] };
+  // unresolved = everything in this chunk we did not classify. NOT `retry`:
+  // on the deadline-exit path `retry` is the whole round and overlaps `hits`,
+  // which reported e.g. "100 priced, 162 unresolved" out of 170 names.
+  const unresolved = chunk.filter((n) => !hits.has(n) && !notFound.has(n));
+  return { hits, notFound, unresolved };
 }
 
 async function fetchPool(names) {
@@ -249,10 +268,6 @@ const HISTORY_WINDOW_MS = 60 * 60 * 1000; // keep at most one entry per hour
 
 function round2(n) {
   return n == null ? null : Math.round(n * 100) / 100;
-}
-function lowestOf(arr) {
-  const v = arr.filter((n) => n != null);
-  return v.length ? Math.min(...v) : null;
 }
 
 function snapshotOf(now, prices, stPrices) {

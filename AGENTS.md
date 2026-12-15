@@ -28,7 +28,7 @@ Three moving parts, deliberately decoupled:
 
 | File | Role |
 |---|---|
-| `scripts/fetch_prices_playwright.js` | The **only** thing that talks to an external price API. Writes `data/prices.json`. |
+| `scripts/fetch_prices_playwright.js` | The **production fetcher** — the only thing the workflow runs against an external price API. Writes `data/prices.json`. |
 | `index.html` | Reads `data/prices.json` and renders it. Never calls any price API. |
 | `.github/workflows/*` | `fetch-prices.yml` refreshes + commits the DB, then **always** publishes the site: a "Publish site" step dispatches `deploy-pages.yml` via the `workflow_dispatch` API (POST `…/actions/workflows/deploy-pages.yml/dispatches`, needs `actions: write`). The dispatch fires even when the commit was skipped (prices unchanged), so the site is republished after *every* fetch run, not just pushed ones. A push that does commit also triggers the Pages workflow on its own; both runs may start, and the Pages workflow's `cancel-in-progress` concurrency group dedupes them. |
 
@@ -60,9 +60,16 @@ Three moving parts, deliberately decoupled:
    guaranteed refresh use `workflow_dispatch`, and don't chase a missing tick
    as an incident.
 5. A failing fetch must **fail the workflow**, never commit a broken database.
-   `fetch_prices.js` exits non-zero when more than 30% of names stay
-   unresolved (likely a block); with fewer unresolved names it logs a
-   warning and writes the partial database (missing rows render `N/A`).
+   The production fetcher (`fetch_prices_playwright.js`) exits non-zero when the
+   run produced **no live price at all**, when more than `BLOCK_UNRESOLVED_RATIO`
+   (default 80%) of names stay unresolved, when any skin ends up with no price in
+   its column, or when a quarter of the skins lose StatTrak. Anything in between
+   commits, with the failed names carried forward and stamped `stale_at`; a
+   carried value older than `MAX_STALE_HOURS` (48) renders `N/A` instead. "Broken"
+   means *no usable data or data lying about its age* — not merely "some names
+   throttled", because refusing the commit on a partial-but-live sweep is what
+   left the page ten hours stale on 2026-12-15. (The fallback `fetch_prices.js`
+   still uses the older 30% unresolved threshold.)
 
 ## Data shape (`data/prices.json`)
 
@@ -102,36 +109,62 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
 - Market hash names append the wear in parens, and the wear set is exactly:
   `Factory New, Minimal Wear, Field-Tested, Well-Worn, Battle-Scarred`.
   Note **`Field-Tested`** — an earlier "Field New" typo silently produced all-N/A rows.
-- **Steam rate-limits hard from datacenter IPs (HTTP 429).** That is why the fetcher:
-  - queries all 170 names (17×5×2) with a **2-worker pool** — the list is split
-    in half and each worker queries its half **sequentially** (with retry rounds),
-    while a **shared 429 counter** makes one worker's throttle slow both workers
-    down, so the pair never hammers Steam while the other side is still cooling off;
-  - uses adaptive backoff (`sharedDelay` doubles on 429 — one 429 costs a single
-    short pause, not `delay*3` — and relaxes ×0.9 on success) capped by
-    `MAX_DELAY_MS` (default **2500 ms**, base delay **350 ms**), plus up to
-    `ROUNDS` retry passes with a `COOLDOWN_MS` cool-off (default **10 s**), and
-  - aborts on a `MAX_RUNTIME_MS` budget (30 min — a safety cap only).
-  A normal run logs dozens of 429s; that is the design point, not an accident.
-  Tuning goal (user request, 2026-12-11): **maximise fetcher performance on the
-  GitHub runner** — the cron interval is not a hard constraint, and skipped ticks
-  are acceptable. Measured on GitHub Actions same day:
-    - old pace (400ms/4000ms/20s): ~9.5 min, **170/170 priced**, 47 429s
-    - fast pace (250ms/1500ms/8s): ~7.5 min, only **150/170 priced** (20
-      unresolved → N/A cells), 196 429s — too aggressive, loses data
-    - middle pace (350ms/2500ms/10s), measured 2026-12-11: **~8.5 min,
-      160/170 priced (10 unresolved → N/A cells), 131 429s**. Unresolved
-      names are re-queried on the *next* run (all 170 names are fetched
-      every time), so transient gaps self-heal within one or two cycles.
-      **Keep the pool at 2 workers** (more workers converts a slow run
-      into an empty one). The speed/coverage trade-off above is the
-      reason the cron interval (now 10 min) is a soft target, not a
-      guarantee. The commit step also retries the push with a rebase when a
-      human push lands first ("fetch first" — this failed the 2026-12-11
-      16:29 scheduled run).
-- Env overrides: `OUT_FILE`, `STEAM_CURRENCY`, `REQUEST_DELAY_MS`, `MAX_DELAY_MS`,
-  `HISTORY_DAYS`. `STEAM_CURRENCY` defaults to `"3"` (EUR); set to `"1"` for USD.
-  `COOLDOWN_MS` and `MAX_RUNTIME_MS` are constants in the script.
+- **Steam rate-limits hard from datacenter IPs (HTTP 429).** There are two
+  fetchers, and the split matters:
+  - **Production: `scripts/fetch_prices_playwright.js`** — ONE headless Chromium,
+    ONE persistent context, ONE tab, one `page.goto()` per name, in sequence, with
+    a human-shaped 800–2000 ms pause and adaptive 429 backoff on top. Real browser
+    headers plus a cookie jar that survives the whole run is the point: the same
+    runner under the bare-HTTP fetcher took ~5× the 429s.
+  - **Fallback: `scripts/fetch_prices.js`** — keyless `fetch()` with a **2-worker
+    pool** (list split in half, each half sequential, one **shared** 429 counter so
+    one worker's throttle slows both). Keep the pool at 2 workers: more converts a
+    slow run into an empty one.
+  The Playwright fetcher's failure handling, rewritten 2026-12-15 after five red
+  runs in a row, is the part to understand before touching it:
+  - **The sweep has a budget, the run does not.** `MAX_REQUESTS` (260) and
+    `MAX_RUNTIME_MS` (20 min) stop *querying*, not the run: whatever was fetched
+    still gets built into the database and committed. Measured shapes to keep in
+    mind — healthy sweep: 194 requests, 24 of them 429s, **170/170 priced, ~9 min**;
+    throttled: ~291 requests, 168 429s, 123 priced.
+  - **Circuit breaker.** `BLACKOUT_STREAK` (25) consecutive 429s with *zero*
+    successes, or `STORM_STREAK` (60) with earlier successes, ends the sweep.
+    Reason: hammering a blocked IP is self-reinforcing. The 2026-12-15 02:16 run
+    spent the entire 30-minute cap at ~4 s/request, took **194 rate-limits on 194
+    requests, priced nothing**, and because runs queue back-to-back
+    (`cancel-in-progress: false`) the next run started hammering into the same
+    un-recovered window. Five runs, ten hours of stale data.
+  - **Freshness-first queueing.** The 170 names are ordered by when each was last
+    live (oldest first; derived from the previous database's `stale_at` /
+    `fetched_at`, so no schema change). A budget-limited run therefore stops on
+    the *freshest* names and every run spends its budget on the stalest data,
+    which caps worst-case staleness near an hour instead of "these tail names are
+    never re-queried".
+  - **Guards fail only on genuinely useless output:** zero live prices the whole
+    run, more than `BLOCK_UNRESOLVED_RATIO` (0.8) of names unresolved, a skin with
+    no price in either column, or >25% of skins missing StatTrak. A carried
+    value older than `MAX_STALE_HOURS` (48) drops to `N/A` instead of being
+    recycled forever, so a multi-day blackout cannot masquerade as live data.
+  The old design's mistake was the opposite: a 30% unresolved guard turned a run
+  that had *priced 123 names* into a red run that committed nothing. A partial
+  green commit is better than a full red one, as long as nothing stale pretends
+  to be fresh — which is what the 48-hour expiry is for.
+  - Env overrides on the Playwright fetcher: `OUT_FILE`, `HISTORY_FILE`,
+    `STEAM_CURRENCY`, `TEST_SKINS`, `MOCK_BASE`, `REQUEST_DELAY_MS` (800),
+    `MAX_DELAY_MS` (3000), `ROUNDS` (2), `MAX_REQUESTS` (260), `MAX_RUNTIME_MS`
+    (20 min), `BLOCK_UNRESOLVED_RATIO` (0.8), `MAX_STALE_HOURS` (48),
+    `HISTORY_DAYS` (30). `STEAM_CURRENCY` defaults to `"3"` (EUR); set `"1"` for
+    USD. `COOLDOWN_MS` (10 s) and the streak caps are constants in the script.
+- Tuning goal (user request, 2026-12-11, still the rule): **maximise fetcher
+  performance on the GitHub runner** — the cron interval is a soft target, not a
+  guarantee, and a skipped tick is acceptable. History of the HTTP fetcher's pace,
+  measured on GitHub Actions 2026-12-11 (useful when re-tuning the fallback):
+    - old pace (400ms/4000ms/20s): ~9.5 min, 170/170 priced, 47 429s
+    - fast pace (250ms/1500ms/8s): ~7.5 min, only 150/170 priced, 196 429s — too
+      aggressive, loses data
+    - middle pace (350ms/2500ms/10s): ~8.5 min, 160/170 priced, 131 429s
+  The commit step also retries the push with a rebase when a human push lands
+  first ("fetch first" — this failed the 2026-12-11 16:29 scheduled run).
 
 ## Verification before you claim it works
 

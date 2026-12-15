@@ -2,19 +2,29 @@ name: Fetch Genesis prices
 
 # Refreshes data/prices.json and data/history.json from the Steam Community
 # Market and pushes the result back to the main branch. The fetcher is the
-# Playwright variant (scripts/fetch_prices_playwright.js): a headless Chromium
-# tab that navigates to each priceoverview JSON URL, which Steam throttles far
-# less than a bare HTTP client (live comparison: 170/170 names priced, 0
-# unresolved, 26 rate-limits vs 131 for the HTTP fetcher). The HTTP fetcher
-# (scripts/fetch_prices.js) is kept in the repo as a fallback. The commit is
-# skipped if neither file changed, so the history stays quiet when nothing
-# moves.
+# Playwright variant (scripts/fetch_prices_playwright.js): ONE headless Chromium
+# tab that navigates to each priceoverview JSON URL with a persistent cookie
+# jar, which looks like ordinary browsing and gets far fewer 429s than a bare
+# HTTP client from the same runner. The HTTP fetcher (scripts/fetch_prices.js)
+# is kept in the repo as a fallback. The commit is skipped if neither file
+# changed, so the history stays quiet when nothing moves.
+#
+# Run shape, tuned after the 2026-12-15 failure streak (see AGENTS.md): a healthy
+# sweep prices all 170 names in roughly 9-10 minutes at a few dozen 429s. When
+# Steam has the runner IP throttled hard, the fetcher now refuses to grind: a
+# circuit breaker and a 260-request / 20-minute sweep budget end the SWEEP early,
+# the names it did not reach are carried forward from the previous database and
+# go to the front of the queue next run, and the run still commits. A run only
+# goes red when it can deliver no live price at all, so a throttled tick refreshes
+# what it can instead of burning 30 minutes and committing nothing — which is
+# exactly what turned a throttle into a multi-hour stale page before.
 
 on:
   schedule:
-    # 10-minute interval. A Playwright run (install + ~3-4 min fetch) fits
-    # comfortably; GitHub skips a tick while the previous run is still in
-    # progress, so a long run self-heals on the next tick.
+    # 10-minute interval. A normal run (Chromium install + ~9-10 min sweep) plus
+    # the queued start of the next one means ticks overlap; GitHub skips or
+    # serialises them, which is fine — the budgeted sweep is capped at 20 min so
+    # a throttled run can no longer stack a 30-minute queue behind itself.
     - cron: "*/10 * * * *"
   # Manual trigger from the Actions tab:
   workflow_dispatch: {}

@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 /*
- * EXPERIMENTAL PLAYWRIGHT VARIANT of scripts/fetch_prices.js.
+ * PRODUCTION fetcher. The workflow (.github/workflows/fetch-prices.yml) runs
+ * this one; scripts/fetch_prices.js (bare HTTP, 2-worker pool) is the fallback.
+ * It was the experimental Playwright variant until its 2026-12-15 failure
+ * redesign, and is the transport Steam throttles far less than a bare HTTP
+ * client (healthy run: 170/170 priced, ~24 429s vs ~131 for the HTTP pool).
+ * History of the variant: docs/experimental-playwright.md.
  *
  * Same job, different transport: instead of Node's fetch() loop it drives a
  * headless Chromium (Playwright) through the same public, keyless Steam
@@ -13,8 +18,8 @@
  * to each JSON URL, with the browser's default user agent and a persistent
  * cookie jar that carries Steam's session state across all 170 requests —
  * the traffic pattern of an ordinary person browsing the market page in
- * sequence. That is expected to be treated more leniently. Unverified
- * assumption: see docs/experimental-playwright.md.
+ * sequence. That is expected to be treated more leniently, and on the GitHub
+ * runner it in fact is (see the measured numbers in the status note above).
  *
  * Output contract: identical to the main-branch fetcher.
  *   - data/prices.json:   same top-level fields, same per-skin / per-wear
@@ -23,9 +28,17 @@
  *     `stale_at` = oldest known timestamp; `notFound` names are market state
  *     and are never carried)
  *   - data/history.json:  same hourly-thinned, 30-day-window append
- *   - same abort guards:   >30% names unresolved -> exit 1
+ *   - abort guards (see main()):
+ *                          ZERO live prices this run   -> exit 1 (blocked)
+ *                          > BLOCK_UNRESOLVED_RATIO unresolved -> exit 1
  *                          any skin with zero lowest prices -> exit 1
  *                          >25% StatTrak-missing -> exit 1
+ *     The unresolved ratio is looser than the old 30% on purpose: a throttled
+ *     run that prices half the list and carries the rest forward is a better
+ *     database than a red run that commits nothing and leaves every price
+ *     hours stale. MAX_STALE_HOURS is what stops that looser guard from
+ *     quietly shipping ancient numbers: carried values older than the cap
+ *     render N/A, and the per-skin guard above then fires.
  *
  * Transport notes (deliberate choice, documented per repo rules):
  *   - ONE browser + ONE context + ONE page for the whole run (not one
@@ -46,8 +59,13 @@
  *        TEST_SKINS        - path to a skins.json-style array (test harness)
  *        MOCK_BASE         - override the priceoverview base URL (local mock)
  *        REQUEST_DELAY_MS  - base pause between requests (default 800, human-like)
- *        MAX_DELAY_MS      - cap for the adaptive 429 backoff (default 4000)
- *        ROUNDS            - retry passes over unresolved names (default 4)
+ *        MAX_DELAY_MS      - ceiling for the adaptive 429 backoff (default 3000)
+ *        ROUNDS            - retry passes over unresolved names (default 2)
+ *        MAX_REQUESTS      - hard cap on HTTP requests per run (default 260)
+ *        MAX_RUNTIME_MS    - sweep budget in ms (default 20 min; the run then
+ *                            still has time to build and write the database)
+ *        BLOCK_UNRESOLVED_RATIO - fail the run above this unresolved share (default 0.8)
+ *        MAX_STALE_HOURS   - drop carried prices older than this to N/A (default 48)
  *        HISTORY_DAYS      - how much history to keep (default 30)
  *
  * Exits non-zero when too many names stay unresolved or a skin ends up with
@@ -79,7 +97,7 @@ const BASE_URL = process.env.MOCK_BASE || "https://steamcommunity.com/market/pri
  * successes relax it x0.9, and retry rounds cool off between passes.
  */
 const MIN_DELAY = Number(process.env.REQUEST_DELAY_MS || 800); // human-like base pause
-const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 4000); // backoff cap when throttled
+const MAX_DELAY = Number(process.env.MAX_DELAY_MS || 3000); // backoff cap when throttled
 /*
  * Human-like pace window: by default a uniform random 800–2000 ms between
  * requests, like a person browsing the market page. When the base delay is
@@ -91,10 +109,41 @@ function paceWindow() {
   return [MIN_DELAY, hi];
 }
 const [PACE_MIN, PACE_MAX] = paceWindow();
-const ROUNDS = Number(process.env.ROUNDS || 4); // passes over unresolved names (env-override for the test harness; main hardcodes 4)
+const ROUNDS = Number(process.env.ROUNDS || 2); // passes over unresolved names (env-override for the test harness)
 const COOLDOWN_MS = 10000; // pause between retry rounds
-const MAX_RUNTIME_MS = 30 * 60 * 1000; // absolute safety cap only; normal runs are a few minutes
+/*
+ * Sweep budget. The cron fires every 10 minutes, but a throttled run used to
+ * hammer for the FULL 30-minute cap, then fail and commit nothing — while the
+ * next queued run started hammering again immediately. That back-to-back
+ * ~4 s/request pounding from datacenter IPs is what turned Steam's rate-limit
+ * window into a hard blackout (2026-12-15 02:16 UTC run: 194 requests, 194
+ * rate-limits, 0 prices). So the budget is both time AND request count, and
+ * when either runs out the run finishes cleanly: names not reached this time
+ * are carried forward from the previous database (they keep their old
+ * `live_at` and go to the FRONT of the queue next run, so with the cron every
+ * 10 min every name still refreshes about once an hour).
+ */
+const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS || 20 * 60 * 1000);
+const MAX_REQUESTS = Number(process.env.MAX_REQUESTS || 260);
+/*
+ * Circuit breaker: if Steam answers nothing for this many consecutive 429s
+ * before a single success, the runner IP is hard-blocked — more hammering
+ * only deepens the block and delays recovery, so stop the sweep early. Once
+ * some names ARE live, tolerate a longer storm before bailing (the rest get
+ * carried forward and retried next run).
+ */
+const BLACKOUT_STREAK = 25; // 429s in a row, zero successes -> abort sweep
+const STORM_STREAK = 60; // 429s in a row despite earlier successes -> end sweep
 const HISTORY_DAYS = Number(process.env.HISTORY_DAYS || 30);
+/*
+ * How old a carried-forward price may get before we stop trusting it. A
+ * carried value older than this is dropped to N/A instead of recycled, so a
+ * multi-day blackout cannot quietly pass itself off as live data. At the 10
+ * minute cadence a name that keeps failing is retried constantly, so hitting
+ * this ceiling means Steam has been unreachable for two full days — the
+ * per-skin guard in main() then fails the run loudly.
+ */
+const MAX_STALE_HOURS = Number(process.env.MAX_STALE_HOURS || 48);
 
 /* Best condition first — the page stacks the columns in this exact order. */
 const WEARS = [
@@ -124,9 +173,11 @@ function parseMoney(s) {
   if (s == null) return null;
   const cleaned = String(s).replace(/[^0-9.,]/g, "");
   if (!cleaned) return null;
-  // A trailing comma + two digits with no dot means a European decimal comma.
-  // If a dot and comma both exist, we need to decide which is the decimal.
-  // Usually, the last one is the decimal.
+  // If a dot and comma both exist, the last one is the decimal point.
+  // If only one kind of separator is present, we have to decide: Steam
+  // prices carry at most two decimal places, so a group of exactly three
+  // digits after the last separator is a thousands separator ("1.234 €" or
+  // "$1,234"), not a decimal ("1.23" or "1234,56").
   const lastDot = cleaned.lastIndexOf(".");
   const lastComma = cleaned.lastIndexOf(",");
   let normalized = cleaned;
@@ -139,12 +190,15 @@ function parseMoney(s) {
       normalized = cleaned.replace(/,/g, "");
     }
   } else if (lastComma > -1) {
-    // Only comma: check if it's decimal
-    // If it's 1234,56 or 1,234 (could be thousands)
-    // Assume last comma is decimal if only one comma at end
-    normalized = cleaned.replace(",", ".");
-  } else {
-    normalized = cleaned.replace(/,/g, "");
+    // Comma only: "1234,56" (decimal) vs. "1,234" (thousands separator).
+    const group = cleaned.length - lastComma - 1; // digits after the last comma
+    normalized = group === 3
+      ? cleaned.replace(/,/g, "") // "1,234" -> 1234
+      : cleaned.replace(/,/g, "."); // "1234,56" -> 1234.56
+  } else if (lastDot > -1) {
+    // Dot only: "1.234" (thousands separator, EUR whole thousand) vs. "12.34".
+    const group = cleaned.length - lastDot - 1; // digits after the last dot
+    normalized = group === 3 ? cleaned.replace(/\./g, "") : cleaned; // "1.234" -> 1234
   }
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
@@ -160,9 +214,10 @@ function parseVolume(s) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* Human-like pacing: a uniform random pause in [MIN_DELAY, HUMAN_JITTER_MS].
- * Once 429s push sharedDelay above the human window, the backoff value is used
- * with a 0–30% jitter instead, so we never hammer a throttled endpoint. */
+/* Human-like pacing: a uniform random pause in [PACE_MIN, PACE_MAX]
+ * (see paceWindow() above). Once 429s push sharedDelay above the human
+ * window, the backoff value is used with a 0–30% jitter instead, so we
+ * never hammer a throttled endpoint. */
 function pace() {
   if (sharedDelay > MIN_DELAY) {
     return sleep(sharedDelay + Math.random() * sharedDelay * 0.3);
@@ -179,10 +234,22 @@ function pace() {
 let sharedDelay = MIN_DELAY;
 let requests = 0;
 let rateLimited = 0;
+/*
+ * Sweep-control state (read by queryAll and main):
+ *  - throttleStreak: consecutive 429s; any live answer resets it. Past
+ *    BLACKOUT_STREAK with no success at all -> `blackout` (hard block); past
+ *    STORM_STREAK even with earlier successes -> end the sweep.
+ * Either way the run finishes early, carries the unreached names forward,
+ * commits, and leaves the IP alone until the next cron tick.
+ */
+let throttleStreak = 0;
+let anySuccess = false;
+let blackout = false;
 const deadline = Date.now() + MAX_RUNTIME_MS;
 
 async function fetchOne(page, name) {
-  if (Date.now() > deadline) return { status: "timeout" };
+  if (blackout) return { status: "blocked" };
+  if (requests >= MAX_REQUESTS || Date.now() > deadline) return { status: "budget" };
   const url =
     BASE_URL +
     "?appid=730&currency=" + CURRENCY +
@@ -194,16 +261,25 @@ async function fetchOne(page, name) {
     const resp = await page.goto(url, { timeout: 20_000 });
     if (resp.status() === 429) {
       rateLimited++;
+      throttleStreak++;
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay * 2, MIN_DELAY * 2));
+      const streakCap = anySuccess ? STORM_STREAK : BLACKOUT_STREAK;
+      if (throttleStreak >= streakCap) blackout = true;
       // One longer pause, then we continue; repeated 429s keep pushing the
       // shared delay up to the cap, so we still respect sustained throttle.
       await pace();
-      return { status: "throttled" };
+      return { status: blackout ? "blocked" : "throttled" };
     }
     if (!resp.ok()) return { status: "http", reason: "HTTP " + resp.status() };
     const j = await resp.json();
-    if (!j || !j.success) return { status: "missing" }; // not on the market -> N/A
+    if (!j || !j.success) {
+      anySuccess = true;
+      throttleStreak = 0;
+      return { status: "missing" }; // not on the market -> N/A
+    }
     // Successful responses slowly relax the pacing again.
+    anySuccess = true;
+    throttleStreak = 0;
     sharedDelay = Math.max(MIN_DELAY, sharedDelay * 0.9);
     return { status: "ok", data: j };
   } catch (err) {
@@ -223,7 +299,7 @@ async function queryAll(page, names) {
   let retry = new Set(names);
   let round = 0;
 
-  let timedOut = false;
+  let stopped = null;
   while (retry.size && round < ROUNDS) {
     round++;
     const next = new Set();
@@ -239,25 +315,30 @@ async function queryAll(page, names) {
         });
       } else if (res.status === "missing") {
         notFound.add(name);
+      } else if (res.status === "blocked" || res.status === "budget") {
+        // Circuit breaker tripped or the time/request budget is spent: stop
+        // the sweep. This name and everything after it stays unresolved and
+        // is carried forward — the point is to STOP hammering, not to grind
+        // out the list at 4 s per request like the old 30-minute runs did.
+        // `unresolved` is recomputed from hits/notFound at the end of the
+        // sweep (below), so nothing has to be tracked here; `stopped` makes
+        // the outer loop exit and no further names are queried.
+        stopped = res.status;
+        break;
       } else {
         next.add(name);
       }
       process.stdout.write(
-        `\r  round ${round}: ${i}/${retry.size} names (delay ${Math.round(sharedDelay)}ms)`
+        `\r  round ${round}: ${i}/${retry.size} names (delay ${Math.round(sharedDelay)}ms, ` +
+          `${requests}/${MAX_REQUESTS} req)`
       );
-      if (Date.now() > deadline) {
-        console.error("\n  ! time budget exhausted, stopping early");
-        // Everything not yet classified is unresolved — without this the
-        // summary undercounts a blackout and the abort guard below is blind.
-        for (const rest of retry) {
-          if (!hits.has(rest) && !notFound.has(rest)) next.add(rest);
-        }
-        timedOut = true;
-        break;
-      }
-      await pace();
+      if (stopped) break;
+      // Throttled requests already took their (doubled-delay) pause inside
+      // fetchOne; only fresh/other requests take the regular inter-request
+      // pause, so a 429 never double-paces the sweep.
+      if (res.status !== "throttled") await pace();
     }
-    if (timedOut) break; // deadline passed: no point cooling off for more rounds
+    if (stopped) break;
 
     if (next.size && round < ROUNDS) {
       sharedDelay = Math.min(MAX_DELAY, Math.max(sharedDelay, MIN_DELAY * 2));
@@ -267,7 +348,20 @@ async function queryAll(page, names) {
     retry = next;
   }
   process.stdout.write("\n");
-  return { hits, notFound, unresolved: [...retry] };
+  if (stopped === "blocked") {
+    console.log(
+      `  ! circuit breaker: ${throttleStreak} consecutive rate-limits` +
+        (anySuccess ? " (storm — ending sweep, the rest carry forward)"
+                    : " with zero successes (hard block — the sweep would only deepen it)")
+    );
+  } else if (stopped === "budget") {
+    console.log(`  ! sweep budget spent (${requests} requests) — the rest carry forward`);
+  }
+  // unresolved = everything we did not classify. NOT `retry`: on the early-exit
+  // path `retry` is the whole round and overlaps `hits`, which used to report
+  // e.g. "100 priced, 162 unresolved" out of 170 names.
+  const unresolved = names.filter((n) => !hits.has(n) && !notFound.has(n));
+  return { hits, notFound, unresolved };
 }
 
 /*
@@ -366,6 +460,9 @@ function loadPrevPrices() {
 
 async function main() {
   const prevDB = loadPrevPrices();
+  const prevByBase = new Map();
+  if (prevDB) for (const p of prevDB.prices || []) prevByBase.set(p.market_hash_name_base, p);
+  const prevFetchedAt = prevDB && prevDB.fetched_at ? prevDB.fetched_at : null;
 
   const names = [];
   for (const base of SKINS) {
@@ -374,6 +471,39 @@ async function main() {
       names.push(mhnSt(base, wear));
     }
   }
+
+  /*
+   * Freshness-first queueing. When a throttled run hits its request/time
+   * budget and stops early, it stops at the END of this list — so without
+   * ordering the same tail names would stay stale forever. Sorting by "when
+   * was this name last live" (oldest first, never-queried at the front) means
+   * every run spends its limited budget on the data that is furthest out of
+   * date, so the whole database keeps cycling even when no single run can
+   * cover all 170 names.
+   */
+  const lastLiveMs = (() => {
+    const prevAt = prevFetchedAt ? Date.parse(prevFetchedAt) : 0;
+    const cache = new Map();
+    return (name) => {
+      if (cache.has(name)) return cache.get(name);
+      let ts = 0; // never answered with a price (or no previous DB) -> query first
+      const st = name.startsWith(STATTRAK_PREFIX);
+      const rest = st ? name.slice(STATTRAK_PREFIX.length) : name;
+      const wear = WEARS.find((w) => rest.endsWith(" (" + w + ")"));
+      const base = wear ? rest.slice(0, rest.length - wear.length - 3) : null;
+      const item = base ? prevByBase.get(base) : null;
+      if (item && wear) {
+        const rows = st ? item.st_wears : item.wears;
+        const row = (rows || []).find((r) => r && r.wear === wear && r.price != null);
+        // stale_at = carried forward (age of the value); otherwise the value
+        // was live in the previous run, so it is as old as that run.
+        if (row) ts = Date.parse(row.stale_at || "") || prevAt;
+      }
+      cache.set(name, ts);
+      return ts;
+    };
+  })();
+  names.sort((a, b) => lastLiveMs(a) - lastLiveMs(b));
 
   // One browser, one persistent context, one tab for the WHOLE run. Steam
   // cookies set during the first navigations carry into all later ones.
@@ -411,30 +541,46 @@ async function main() {
     );
   }
 
-  // Steam sometimes simply has no listings for a wear of a rare skin; that's
-  // fine and renders as N/A. Widespread failures are not fine: they mean we
-  // were blocked, and committing that would fill the page with holes.
-  if (unresolved.length > names.length * 0.3) {
+  /*
+   * Abort guards, tuned for the carry-forward design:
+   * 1) Nothing live at all this run -> we are hard-blocked; a database made
+   *    entirely of recycled values is not worth a commit. Fail loudly (hard
+   *    rule 5), stop hammering, and let the next tick retry.
+   * 2) A ceiling on unresolved names, but deliberately looser than the old
+   *    30%: half a list of live prices plus carry-forward beats a red run
+   *    that commits nothing while every price on the page silently rots. The
+   *    MAX_STALE_HOURS cap in wearRows() is what stops this looser guard from
+   *    shipping ancient numbers: a carried value older than the cap renders
+   *    N/A, and the per-skin guard (3) then fires if a skin loses its whole
+   *    column to expiry.
+   */
+  if (lookup.size === 0) {
     throw new Error(
-      `Steam left ${unresolved.length}/${names.length} names unresolved ` +
-        `(likely blocked) — refusing to write a partial database`
-    );
-  } else {
-    console.log(
-      `  ${unresolved.length} name(s) unresolved (${Math.round((unresolved.length / names.length) * 100)}% of names)`
+      `Steam returned no live price across ${requests} requests ` +
+        `(${rateLimited} rate-limits, ${notFound.size} "not on market") — ` +
+        "refusing to commit a database with zero live prices"
     );
   }
+  const BLOCK_RATIO = Number(process.env.BLOCK_UNRESOLVED_RATIO || 0.8);
+  if (unresolved.length > names.length * BLOCK_RATIO) {
+    throw new Error(
+      `Steam left ${unresolved.length}/${names.length} names unresolved ` +
+        `(over ${Math.round(BLOCK_RATIO * 100)}%, likely blocked) — ` +
+        "refusing to write a mostly-stale database"
+    );
+  }
+  console.log(
+    `  ${unresolved.length} name(s) unresolved (${Math.round((unresolved.length / names.length) * 100)}% of names) — carried forward from the previous run`
+  );
 
   // One per-wear record per name; `toName` picks the normal or StatTrak variant.
   // Names that failed transiently this run (throttle/timeout) are carried
   // forward from the previous database and stamped `stale_at` — the page then
   // shows them with an age-based fade instead of a hole. Names that Steam
   // answered "no listing" for are market state, not failures, and stay N/A.
-  const prevByBase = new Map();
-  if (prevDB) for (const p of prevDB.prices || []) prevByBase.set(p.market_hash_name_base, p);
-  const prevFetchedAt = prevDB && prevDB.fetched_at ? prevDB.fetched_at : null;
   const unresolvedSet = new Set(unresolved);
   const carriedNames = new Set();
+  const expiredNames = new Set();
   function wearRows(base, toName) {
     const prevItem = prevByBase.get(base) || null;
     const prevSrc = prevItem ? (toName === mhnSt ? prevItem.st_wears : prevItem.wears) : null;
@@ -455,19 +601,27 @@ async function main() {
       if (unresolvedSet.has(name) && prevFetchedAt) {
         const p = prevRows.get(wear);
         if (p && p.price != null) {
-          carriedNames.add(name);
           // A previously carried value keeps its original stale_at so the
           // page's age-based fade keeps getting darker across runs; a value
           // that was live in the previous run is as old as that run.
           const staleAt = p.stale_at || prevFetchedAt;
-          return {
-            wear,
-            price: p.price,
-            price_cents: p.price_cents != null ? p.price_cents : Math.round(p.price * 100),
-            median_price: p.median_price,
-            volume_24h: p.volume_24h,
-            stale_at: staleAt,
-          };
+          const ageMs = Date.now() - (Date.parse(staleAt) || 0);
+          if (ageMs > MAX_STALE_HOURS * 3600 * 1000) {
+            // Too old to show as a price: drop it to N/A rather than recycle
+            // it forever. If a skin's whole column expires this way, the
+            // zero-priced guard in main() fails the run.
+            expiredNames.add(name);
+          } else {
+            carriedNames.add(name);
+            return {
+              wear,
+              price: p.price,
+              price_cents: p.price_cents != null ? p.price_cents : Math.round(p.price * 100),
+              median_price: p.median_price,
+              volume_24h: p.volume_24h,
+              stale_at: staleAt,
+            };
+          }
         }
       }
       return { wear, price: null, price_cents: null, median_price: null, volume_24h: null };
@@ -562,6 +716,12 @@ async function main() {
       `  ${carriedNames.size} name(s) carried forward from ${prevFetchedAt} ` +
         `(live fetch failed): ${[...carriedNames].slice(0, 6).join(", ")}` +
         (carriedNames.size > 6 ? ", ..." : "")
+    );
+  }
+  if (expiredNames.size) {
+    console.log(
+      `  ${expiredNames.size} name(s) too old to carry (> ${MAX_STALE_HOURS}h) -> N/A: ` +
+        [...expiredNames].slice(0, 6).join(", ") + (expiredNames.size > 6 ? ", ..." : "")
     );
   }
 

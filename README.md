@@ -30,16 +30,20 @@ index.html  — browser re-reads the database every 60 s
   through a headless Chromium browser: it opens one real tab and navigates it to
   each of the **170 market hash names (17 skins × 5 wears × 2)**, with
   human-like jitter between requests. This looks like ordinary browsing, so
-  Steam throttles it far less than a bare HTTP client — a normal run prices
-  160–170 of the names with only a few 429s. It needs `npm install` (pulls in
-  Playwright) and a Chromium download (`npx playwright install chromium`); both
+  Steam throttles it far less than a bare HTTP client — a healthy sweep prices
+  all 170 names in about 9–10 minutes with a few dozen 429s. When Steam is
+  throttling the runner harder, the fetcher does not grind for half an hour: a
+  circuit breaker and a request/time budget end the sweep early, the names it
+  missed are carried forward and retried first on the next run, and the run
+  still commits. It needs `npm install` (pulls in Playwright) and a Chromium
+  download (`npx playwright install chromium`); both
   happen in the workflow, not in the page. A fallback HTTP fetcher,
   `scripts/fetch_prices.js`, is kept in the repo as a second source.
 - **`.github/workflows/fetch-prices.yml`** (GitHub Actions, cron `*/10`) installs
   the Playwright toolchain, runs the fetcher, appends a price snapshot to
   `data/history.json`, and commits both files back to `main`. The commit is
-  skipped when nothing changed, and a run that leaves too many names unresolved
-  **fails the workflow** so no broken database is ever committed. It then
+  skipped when nothing changed, and a run that gets no live price at all
+  **fails the workflow** so no all-stale database is ever committed. It then
   always dispatches the Pages deploy, so the site republishes after every run.
 - **`index.html`** re-fetches the databases every 60 s and renders exactly what
   they contain: per weapon, two stacked condition columns (LOWEST PRICE and
