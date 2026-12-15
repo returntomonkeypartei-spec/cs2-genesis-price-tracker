@@ -206,17 +206,18 @@ column is labelled `SOLD 24H` accordingly. Don't relabel it "For Sale" again.
   Pages workflow should be ✓, and
   `curl -s https://returntomonkeypartei-spec.github.io/cs2-genesis-price-tracker/data/prices.json`
   should show the new `source`. Don't report "done" from a successful push alone.
-- A **red `deploy-pages.yml` run whose "Deploy to GitHub Pages" step says
-  `No artifacts named 'github-pages' were found` is a transient GitHub
-  artifact-metadata race, not a content bug.** The preceding "Upload site
-  artifact" step in the same run succeeded — the `github-pages` artifact was
-  produced; the Pages deploy service just failed to see it. GitHub's own error
-  says *"Please re-run the deployment at a later time"*, and the next scheduled
-  or dispatch deploy publishes fine. Judge one by looking at the **Upload**
-  step's status: if Upload is green and only Deploy is red, re-run (or wait
-  for the next push/dispatch) instead of editing `deploy-pages.yml`. Observed
-  2026-12-15: run `49523907648` (10:56Z) failed this way while the 11:13/11:16/
-  11:24Z deploys all succeeded.
+- **`deploy-pages.yml` keeps its upload and deploy in separate jobs
+  (`deploy: needs: upload`).** If the red deploy says `No artifacts named
+  'github-pages' were found` while its "Upload site artifact" step is green,
+  the old single-job shape raced the artifact-metadata lookup:
+  `deploy-pages` looked up the artifact ~0.2 s after `upload-pages-artifact`
+  finished, inside the propagation window. Runs `49523907648` (10:56Z) and
+  `49529648817` (11:29Z, 2026-12-15) failed exactly that way back-to-back —
+  not a transient flake but a structural race, and the root cause of the
+  intermittent red Pages deploys. Split into two jobs (GitHub's own
+  recommended Pages pattern) so the deploy job only starts once the upload
+  job, and therefore the artifact, is fully committed. Do **not** merge the
+  two jobs back into one.
 - The page needs HTTP — opening `index.html` via `file://` breaks `fetch()`.
   Locally: `python3 -m http.server 8000`.
 

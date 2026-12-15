@@ -14,12 +14,16 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Two jobs, not one. The upload job produces the `github-pages` artifact; the
+# deploy job (`needs: upload`) only starts after that job is fully done, so the
+# artifact metadata has propagated by the time `deploy-pages` looks it up.
+# Putting both steps in one job races the metadata lookup and intermittently
+# fails with "No artifacts named 'github-pages' were found" (GitHub's own
+# recommended pattern — see "Deploying a static site to GitHub Pages" — keeps
+# them in separate jobs for exactly this reason).
 jobs:
-  deploy:
+  upload:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,6 +39,13 @@ jobs:
           path: .
           name: github-pages
 
+  deploy:
+    runs-on: ubuntu-latest
+    needs: upload
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
