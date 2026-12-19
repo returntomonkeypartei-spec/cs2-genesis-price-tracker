@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T23:28:41.328Z",
+  "updated_at": "2026-12-18T23:58:36.375Z",
   "days": 30,
   "window_hours": 1,
   "entries": [
@@ -1972,7 +1972,7 @@
       }
     },
     {
-      "ts": "2026-12-18T23:28:41.328Z",
+      "ts": "2026-12-18T23:58:36.375Z",
       "normal": {
         "M4A4 | Full Throttle": 22.54,
         "AK-47 | The Oligarch": 24.2,
@@ -1983,7 +1983,7 @@
         "M4A1-S | Liquidation": 0.88,
         "Dual Berettas | Angel Eyes": 0.41,
         "MAC-10 | Cat Fight": 0.4,
-        "UMP-45 | Continuum": 0.35,
+        "UMP-45 | Continuum": 0.4,
         "SCAR-20 | Caged": 0.07,
         "AUG | Trigger Discipline": 0.08,
         "P2000 | Red Wing": 0.07,
@@ -2005,7 +2005,7 @@
         "UMP-45 | Continuum": 0.74,
         "SCAR-20 | Caged": 0.12,
         "AUG | Trigger Discipline": 0.17,
-        "P2000 | Red Wing": 0.13,
+        "P2000 | Red Wing": 0.12,
         "MP9 | Broken Record": 0.14,
         "P250 | Bullfrog": 0.15,
         "MAG-7 | MAGnitude": 0.12,
