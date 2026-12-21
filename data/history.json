@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21T17:32:26.717Z",
+  "updated_at": "2026-12-21T18:13:52.361Z",
   "days": 30,
   "window_hours": 1,
   "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
@@ -2219,9 +2219,9 @@
       }
     },
     {
-      "ts": "2026-12-21T17:32:26.717Z",
+      "ts": "2026-12-21T18:13:52.361Z",
       "normal": {
-        "M4A4 | Full Throttle": 21.4,
+        "M4A4 | Full Throttle": 21.42,
         "AK-47 | The Oligarch": 24.32,
         "AWP | Ice Coaled": 3.86,
         "MP7 | Smoking Kills": 3.6,
@@ -2240,7 +2240,7 @@
         "MP5-SD | Focus": 0.07
       },
       "st": {
-        "M4A4 | Full Throttle": 42.35,
+        "M4A4 | Full Throttle": 43.62,
         "AK-47 | The Oligarch": 48.66,
         "AWP | Ice Coaled": 9.33,
         "MP7 | Smoking Kills": 7.87,
