@@ -1,8 +1,7 @@
 {
-  "updated_at": "2026-12-21T11:24:18.686Z",
+  "updated_at": "2026-12-21T12:16:12.116Z",
   "days": 30,
   "window_hours": 1,
-  "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
   "entries": [
     {
       "ts": "2026-12-11T15:55:29.588Z",
@@ -2219,22 +2218,22 @@
       }
     },
     {
-      "ts": "2026-12-21T11:24:18.686Z",
+      "ts": "2026-12-21T12:16:12.116Z",
       "normal": {
         "M4A4 | Full Throttle": 21.02,
         "AK-47 | The Oligarch": 24.78,
-        "AWP | Ice Coaled": 3.88,
+        "AWP | Ice Coaled": 3.87,
         "MP7 | Smoking Kills": 5.84,
-        "Glock-18 | Mirror Mosaic": 3.3,
+        "Glock-18 | Mirror Mosaic": 3.19,
         "Nova | Ocular": 0.43,
         "M4A1-S | Liquidation": 0.92,
         "Dual Berettas | Angel Eyes": 0.38,
         "MAC-10 | Cat Fight": 0.37,
-        "UMP-45 | Continuum": 0.34,
+        "UMP-45 | Continuum": 0.36,
         "SCAR-20 | Caged": 0.08,
-        "AUG | Trigger Discipline": 0.08,
+        "AUG | Trigger Discipline": 0.07,
         "P2000 | Red Wing": 0.08,
-        "MP9 | Broken Record": 0.09,
+        "MP9 | Broken Record": 0.07,
         "P250 | Bullfrog": 0.07,
         "MAG-7 | MAGnitude": 0.07,
         "MP5-SD | Focus": 0.07
@@ -2242,21 +2241,21 @@
       "st": {
         "M4A4 | Full Throttle": 43.62,
         "AK-47 | The Oligarch": 48.66,
-        "AWP | Ice Coaled": 9.08,
-        "MP7 | Smoking Kills": 7.65,
-        "Glock-18 | Mirror Mosaic": 9.67,
-        "Nova | Ocular": 1.08,
-        "M4A1-S | Liquidation": 4.2,
+        "AWP | Ice Coaled": 9.33,
+        "MP7 | Smoking Kills": 7.87,
+        "Glock-18 | Mirror Mosaic": 9.56,
+        "Nova | Ocular": 1.05,
+        "M4A1-S | Liquidation": 3.19,
         "Dual Berettas | Angel Eyes": 0.99,
         "MAC-10 | Cat Fight": 1.07,
-        "UMP-45 | Continuum": 0.71,
+        "UMP-45 | Continuum": 0.73,
         "SCAR-20 | Caged": 0.12,
-        "AUG | Trigger Discipline": 0.16,
+        "AUG | Trigger Discipline": 0.15,
         "P2000 | Red Wing": 0.13,
-        "MP9 | Broken Record": 0.12,
+        "MP9 | Broken Record": 0.13,
         "P250 | Bullfrog": 0.14,
         "MAG-7 | MAGnitude": 0.12,
-        "MP5-SD | Focus": 0.16
+        "MP5-SD | Focus": 0.17
       }
     }
   ]
