@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-22T02:21:27.071Z",
+  "fetched_at": "2026-12-22T03:11:08.175Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -104,7 +104,7 @@
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 23.58,
       "volume_24h": 24,
-      "lowest_stale_at": null,
+      "lowest_stale_at": "2026-12-22T02:21:27.071Z",
       "wears": [
         {
           "wear": "Factory New",
@@ -143,7 +143,8 @@
           "price": 24.76,
           "price_cents": 2476,
           "median_price": 23.58,
-          "volume_24h": 24
+          "volume_24h": 24,
+          "stale_at": "2026-12-22T02:21:27.071Z"
         }
       ],
       "st_lowest_ask": 48.58,
@@ -200,9 +201,9 @@
       "lowest_ask": 3.85,
       "lowest_ask_cents": 385,
       "lowest_ask_wear": "Battle-Scarred",
-      "lowest_ask_median": 3.76,
-      "volume_24h": 73,
-      "lowest_stale_at": "2026-12-22T00:32:27.392Z",
+      "lowest_ask_median": 3.86,
+      "volume_24h": 83,
+      "lowest_stale_at": null,
       "wears": [
         {
           "wear": "Factory New",
@@ -213,15 +214,15 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 12.81,
-          "price_cents": 1281,
+          "price": 13.96,
+          "price_cents": 1396,
           "median_price": 12.17,
           "volume_24h": 42
         },
         {
           "wear": "Field-Tested",
-          "price": 6.59,
-          "price_cents": 659,
+          "price": 6.99,
+          "price_cents": 699,
           "median_price": 6.6,
           "volume_24h": 94
         },
@@ -236,9 +237,8 @@
           "wear": "Battle-Scarred",
           "price": 3.85,
           "price_cents": 385,
-          "median_price": 3.76,
-          "volume_24h": 73,
-          "stale_at": "2026-12-22T00:32:27.392Z"
+          "median_price": 3.86,
+          "volume_24h": 83
         }
       ],
       "st_lowest_ask": 9.29,
@@ -1044,8 +1044,7 @@
           "price": 0.43,
           "price_cents": 43,
           "median_price": 0.47,
-          "volume_24h": 6,
-          "stale_at": "2026-12-22T01:29:57.617Z"
+          "volume_24h": 5
         },
         {
           "wear": "Field-Tested",
@@ -1138,7 +1137,8 @@
           "price": 0.54,
           "price_cents": 54,
           "median_price": 0.55,
-          "volume_24h": 16
+          "volume_24h": 16,
+          "stale_at": "2026-12-22T02:21:27.071Z"
         },
         {
           "wear": "Field-Tested",
