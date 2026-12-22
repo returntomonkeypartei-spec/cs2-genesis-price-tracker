@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-22T12:09:55.439Z",
+  "updated_at": "2026-12-22T12:57:06.202Z",
   "days": 30,
   "window_hours": 1,
   "entries": [
@@ -2300,18 +2300,18 @@
       }
     },
     {
-      "ts": "2026-12-22T12:09:55.439Z",
+      "ts": "2026-12-22T12:57:06.202Z",
       "normal": {
-        "M4A4 | Full Throttle": 22.31,
+        "M4A4 | Full Throttle": 22.26,
         "AK-47 | The Oligarch": 24.11,
         "AWP | Ice Coaled": 3.85,
         "MP7 | Smoking Kills": 3.48,
         "Glock-18 | Mirror Mosaic": 3.16,
-        "Nova | Ocular": 0.39,
+        "Nova | Ocular": 0.38,
         "M4A1-S | Liquidation": 0.95,
         "Dual Berettas | Angel Eyes": 0.39,
         "MAC-10 | Cat Fight": 0.41,
-        "UMP-45 | Continuum": 0.38,
+        "UMP-45 | Continuum": 0.37,
         "SCAR-20 | Caged": 0.07,
         "AUG | Trigger Discipline": 0.09,
         "P2000 | Red Wing": 0.08,
