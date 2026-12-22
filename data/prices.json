@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-22T15:18:47.311Z",
+  "fetched_at": "2026-12-22T16:01:56.525Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -9,8 +9,8 @@
     {
       "market_hash_name_base": "M4A4 | Full Throttle",
       "rarity": "Covert",
-      "lowest_ask": 21.45,
-      "lowest_ask_cents": 2145,
+      "lowest_ask": 21.48,
+      "lowest_ask_cents": 2148,
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 21.44,
       "volume_24h": 24,
@@ -39,15 +39,15 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 26.8,
-          "price_cents": 2680,
+          "price": 27.97,
+          "price_cents": 2797,
           "median_price": 24.16,
           "volume_24h": 10
         },
         {
           "wear": "Battle-Scarred",
-          "price": 21.45,
-          "price_cents": 2145,
+          "price": 21.48,
+          "price_cents": 2148,
           "median_price": 21.44,
           "volume_24h": 24
         }
@@ -82,8 +82,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 69.41,
-          "price_cents": 6941,
+          "price": 67.35,
+          "price_cents": 6735,
           "median_price": null,
           "volume_24h": null
         },
@@ -99,8 +99,8 @@
     {
       "market_hash_name_base": "AK-47 | The Oligarch",
       "rarity": "Covert",
-      "lowest_ask": 24.69,
-      "lowest_ask_cents": 2469,
+      "lowest_ask": 24.12,
+      "lowest_ask_cents": 2412,
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 23.12,
       "volume_24h": 27,
@@ -140,8 +140,8 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 24.69,
-          "price_cents": 2469,
+          "price": 24.12,
+          "price_cents": 2412,
           "median_price": 23.12,
           "volume_24h": 27
         }
@@ -213,15 +213,15 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 13.47,
-          "price_cents": 1347,
+          "price": 12.34,
+          "price_cents": 1234,
           "median_price": 12.58,
           "volume_24h": 40
         },
         {
           "wear": "Field-Tested",
-          "price": 7.14,
-          "price_cents": 714,
+          "price": 6.6,
+          "price_cents": 660,
           "median_price": 6.83,
           "volume_24h": 101
         },
@@ -271,8 +271,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 9.32,
-          "price_cents": 932,
+          "price": 9.54,
+          "price_cents": 954,
           "median_price": 9.55,
           "volume_24h": 13
         },
@@ -996,11 +996,10 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 0.21,
-          "price_cents": 21,
-          "median_price": 0.21,
-          "volume_24h": 67,
-          "stale_at": "2026-12-22T00:32:27.392Z"
+          "price": 0.2,
+          "price_cents": 20,
+          "median_price": 0.2,
+          "volume_24h": 56
         },
         {
           "wear": "Field-Tested",
@@ -1043,9 +1042,8 @@
           "wear": "Minimal Wear",
           "price": 0.43,
           "price_cents": 43,
-          "median_price": 0.45,
-          "volume_24h": 5,
-          "stale_at": "2026-12-22T08:26:04.894Z"
+          "median_price": 0.08,
+          "volume_24h": 5
         },
         {
           "wear": "Field-Tested",
@@ -1092,7 +1090,8 @@
           "price": 0.23,
           "price_cents": 23,
           "median_price": 0.24,
-          "volume_24h": 57
+          "volume_24h": 57,
+          "stale_at": "2026-12-22T15:18:47.311Z"
         },
         {
           "wear": "Field-Tested",
@@ -1138,7 +1137,8 @@
           "price": 0.58,
           "price_cents": 58,
           "median_price": 0.59,
-          "volume_24h": 16
+          "volume_24h": 16,
+          "stale_at": "2026-12-22T15:18:47.311Z"
         },
         {
           "wear": "Field-Tested",
