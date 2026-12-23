@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T00:06:47.520Z",
+  "updated_at": "2026-12-23T00:41:14.145Z",
   "days": 30,
   "window_hours": 1,
   "entries": [
@@ -2300,21 +2300,21 @@
       }
     },
     {
-      "ts": "2026-12-23T00:06:47.520Z",
+      "ts": "2026-12-23T00:41:14.145Z",
       "normal": {
         "M4A4 | Full Throttle": 22.85,
         "AK-47 | The Oligarch": 24.42,
-        "AWP | Ice Coaled": 4.11,
+        "AWP | Ice Coaled": 3.96,
         "MP7 | Smoking Kills": 3.48,
         "Glock-18 | Mirror Mosaic": 3.18,
         "Nova | Ocular": 0.39,
-        "M4A1-S | Liquidation": 0.95,
+        "M4A1-S | Liquidation": 0.94,
         "Dual Berettas | Angel Eyes": 0.38,
         "MAC-10 | Cat Fight": 0.41,
         "UMP-45 | Continuum": 0.37,
         "SCAR-20 | Caged": 0.07,
         "AUG | Trigger Discipline": 0.09,
-        "P2000 | Red Wing": 0.08,
+        "P2000 | Red Wing": 0.07,
         "MP9 | Broken Record": 0.08,
         "P250 | Bullfrog": 0.07,
         "MAG-7 | MAGnitude": 0.07,
@@ -2330,7 +2330,7 @@
         "M4A1-S | Liquidation": 3.19,
         "Dual Berettas | Angel Eyes": 0.98,
         "MAC-10 | Cat Fight": 1.01,
-        "UMP-45 | Continuum": 0.73,
+        "UMP-45 | Continuum": 0.71,
         "SCAR-20 | Caged": 0.11,
         "AUG | Trigger Discipline": 0.17,
         "P2000 | Red Wing": 0.12,
