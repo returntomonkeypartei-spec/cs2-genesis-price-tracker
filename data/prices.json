@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-24T20:28:35.477Z",
+  "fetched_at": "2026-12-24T21:06:35.022Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -25,15 +25,15 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 80.85,
-          "price_cents": 8085,
+          "price": 83.2,
+          "price_cents": 8320,
           "median_price": 77.59,
           "volume_24h": 6
         },
         {
           "wear": "Field-Tested",
-          "price": 43.1,
-          "price_cents": 4310,
+          "price": 43.09,
+          "price_cents": 4309,
           "median_price": 36.9,
           "volume_24h": 8
         },
@@ -213,8 +213,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 12.49,
-          "price_cents": 1249,
+          "price": 13.53,
+          "price_cents": 1353,
           "median_price": 13.54,
           "volume_24h": 52
         },
@@ -227,8 +227,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 4.94,
-          "price_cents": 494,
+          "price": 5.19,
+          "price_cents": 519,
           "median_price": 5.12,
           "volume_24h": 65
         },
@@ -789,8 +789,8 @@
     {
       "market_hash_name_base": "MAC-10 | Cat Fight",
       "rarity": "Restricted",
-      "lowest_ask": 0.42,
-      "lowest_ask_cents": 42,
+      "lowest_ask": 0.4,
+      "lowest_ask_cents": 40,
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 0.39,
       "volume_24h": 65,
@@ -829,8 +829,8 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 0.42,
-          "price_cents": 42,
+          "price": 0.4,
+          "price_cents": 40,
           "median_price": 0.39,
           "volume_24h": 65
         }
@@ -907,8 +907,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 0.57,
-          "price_cents": 57,
+          "price": 0.55,
+          "price_cents": 55,
           "median_price": 0.58,
           "volume_24h": 38
         },
@@ -979,11 +979,11 @@
     {
       "market_hash_name_base": "SCAR-20 | Caged",
       "rarity": "Mil-Spec",
-      "lowest_ask": 0.07,
-      "lowest_ask_cents": 7,
-      "lowest_ask_wear": "Battle-Scarred",
-      "lowest_ask_median": 0.11,
-      "volume_24h": 63,
+      "lowest_ask": 0.08,
+      "lowest_ask_cents": 8,
+      "lowest_ask_wear": "Well-Worn",
+      "lowest_ask_median": 0.08,
+      "volume_24h": 85,
       "lowest_stale_at": null,
       "wears": [
         {
@@ -1018,8 +1018,8 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 0.07,
-          "price_cents": 7,
+          "price": 0.08,
+          "price_cents": 8,
           "median_price": 0.11,
           "volume_24h": 63
         }
@@ -1081,15 +1081,15 @@
       "wears": [
         {
           "wear": "Factory New",
-          "price": 0.83,
-          "price_cents": 83,
+          "price": 0.84,
+          "price_cents": 84,
           "median_price": 0.61,
           "volume_24h": 29
         },
         {
           "wear": "Minimal Wear",
-          "price": 0.23,
-          "price_cents": 23,
+          "price": 0.24,
+          "price_cents": 24,
           "median_price": 0.23,
           "volume_24h": 116
         },
