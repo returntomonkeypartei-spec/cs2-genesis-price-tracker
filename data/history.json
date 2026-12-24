@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-24T22:16:44.725Z",
+  "updated_at": "2026-12-24T22:56:37.972Z",
   "days": 30,
   "window_hours": 1,
   "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
@@ -2506,10 +2506,10 @@
       }
     },
     {
-      "ts": "2026-12-24T22:16:44.725Z",
+      "ts": "2026-12-24T22:56:37.972Z",
       "normal": {
         "M4A4 | Full Throttle": 22.77,
-        "AK-47 | The Oligarch": 27.71,
+        "AK-47 | The Oligarch": 26.75,
         "AWP | Ice Coaled": 3.94,
         "MP7 | Smoking Kills": 3.36,
         "Glock-18 | Mirror Mosaic": 3.49,
