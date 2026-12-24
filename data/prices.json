@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-24T16:31:36.045Z",
+  "fetched_at": "2026-12-24T17:14:55.889Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -25,8 +25,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 77.58,
-          "price_cents": 7758,
+          "price": 80.85,
+          "price_cents": 8085,
           "median_price": 83.8,
           "volume_24h": 5
         },
@@ -39,8 +39,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 31,
-          "price_cents": 3100,
+          "price": 32.96,
+          "price_cents": 3296,
           "median_price": 29.78,
           "volume_24h": 7
         },
@@ -99,12 +99,12 @@
     {
       "market_hash_name_base": "AK-47 | The Oligarch",
       "rarity": "Covert",
-      "lowest_ask": 25.33,
-      "lowest_ask_cents": 2533,
+      "lowest_ask": 24.55,
+      "lowest_ask_cents": 2455,
       "lowest_ask_wear": "Battle-Scarred",
-      "lowest_ask_median": 25.1,
-      "volume_24h": 20,
-      "lowest_stale_at": "2026-12-24T15:07:58.043Z",
+      "lowest_ask_median": 24.31,
+      "volume_24h": 19,
+      "lowest_stale_at": null,
       "wears": [
         {
           "wear": "Factory New",
@@ -140,11 +140,10 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 25.33,
-          "price_cents": 2533,
-          "median_price": 25.1,
-          "volume_24h": 20,
-          "stale_at": "2026-12-24T15:07:58.043Z"
+          "price": 24.55,
+          "price_cents": 2455,
+          "median_price": 24.31,
+          "volume_24h": 19
         }
       ],
       "st_lowest_ask": 48.7,
@@ -203,34 +202,34 @@
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 3.86,
       "volume_24h": 73,
-      "lowest_stale_at": null,
+      "lowest_stale_at": "2026-12-24T16:31:36.045Z",
       "wears": [
         {
           "wear": "Factory New",
           "price": 28.91,
           "price_cents": 2891,
-          "median_price": 29.34,
-          "volume_24h": 6
+          "median_price": 32.85,
+          "volume_24h": 7
         },
         {
           "wear": "Minimal Wear",
-          "price": 13.75,
-          "price_cents": 1375,
-          "median_price": 14.22,
-          "volume_24h": 52
+          "price": 13.41,
+          "price_cents": 1341,
+          "median_price": 15.18,
+          "volume_24h": 55
         },
         {
           "wear": "Field-Tested",
-          "price": 6.56,
-          "price_cents": 656,
-          "median_price": 6.57,
-          "volume_24h": 104
+          "price": 6.57,
+          "price_cents": 657,
+          "median_price": 7.44,
+          "volume_24h": 101
         },
         {
           "wear": "Well-Worn",
-          "price": 4.92,
-          "price_cents": 492,
-          "median_price": 4.69,
+          "price": 5.09,
+          "price_cents": 509,
+          "median_price": 4.96,
           "volume_24h": 61
         },
         {
@@ -238,7 +237,8 @@
           "price": 4.11,
           "price_cents": 411,
           "median_price": 3.86,
-          "volume_24h": 73
+          "volume_24h": 73,
+          "stale_at": "2026-12-24T16:31:36.045Z"
         }
       ],
       "st_lowest_ask": 9.32,
@@ -253,7 +253,7 @@
           "price": 73.33,
           "price_cents": 7333,
           "median_price": 70.01,
-          "volume_24h": 3
+          "volume_24h": 1
         },
         {
           "wear": "Minimal Wear",
@@ -267,7 +267,7 @@
           "price": 14.65,
           "price_cents": 1465,
           "median_price": 14.3,
-          "volume_24h": 13
+          "volume_24h": 12
         },
         {
           "wear": "Well-Worn",
@@ -792,8 +792,8 @@
       "lowest_ask": 0.4,
       "lowest_ask_cents": 40,
       "lowest_ask_wear": "Battle-Scarred",
-      "lowest_ask_median": 0.4,
-      "volume_24h": 30,
+      "lowest_ask_median": 0.45,
+      "volume_24h": 58,
       "lowest_stale_at": null,
       "wears": [
         {
@@ -831,8 +831,8 @@
           "wear": "Battle-Scarred",
           "price": 0.4,
           "price_cents": 40,
-          "median_price": 0.4,
-          "volume_24h": 30
+          "median_price": 0.45,
+          "volume_24h": 58
         }
       ],
       "st_lowest_ask": 1,
@@ -862,7 +862,7 @@
           "wear": "Field-Tested",
           "price": 1.51,
           "price_cents": 151,
-          "median_price": 1.48,
+          "median_price": 1.51,
           "volume_24h": 18
         },
         {
@@ -900,8 +900,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 1.33,
-          "price_cents": 133,
+          "price": 1.32,
+          "price_cents": 132,
           "median_price": 1.36,
           "volume_24h": 20
         },
@@ -909,8 +909,8 @@
           "wear": "Field-Tested",
           "price": 0.57,
           "price_cents": 57,
-          "median_price": 0.58,
-          "volume_24h": 43
+          "median_price": 0.55,
+          "volume_24h": 44
         },
         {
           "wear": "Well-Worn",
@@ -947,8 +947,8 @@
           "wear": "Minimal Wear",
           "price": 2.55,
           "price_cents": 255,
-          "median_price": 2.53,
-          "volume_24h": 1
+          "median_price": 2.82,
+          "volume_24h": 3
         },
         {
           "wear": "Field-Tested",
@@ -979,11 +979,11 @@
     {
       "market_hash_name_base": "SCAR-20 | Caged",
       "rarity": "Mil-Spec",
-      "lowest_ask": 0.08,
-      "lowest_ask_cents": 8,
+      "lowest_ask": 0.07,
+      "lowest_ask_cents": 7,
       "lowest_ask_wear": "Well-Worn",
-      "lowest_ask_median": 0.08,
-      "volume_24h": 85,
+      "lowest_ask_median": 0.07,
+      "volume_24h": 68,
       "lowest_stale_at": null,
       "wears": [
         {
@@ -1006,20 +1006,20 @@
           "wear": "Field-Tested",
           "price": 0.09,
           "price_cents": 9,
-          "median_price": 0.11,
-          "volume_24h": 64
+          "median_price": 0.08,
+          "volume_24h": 62
         },
         {
           "wear": "Well-Worn",
-          "price": 0.08,
-          "price_cents": 8,
-          "median_price": 0.08,
-          "volume_24h": 85
+          "price": 0.07,
+          "price_cents": 7,
+          "median_price": 0.07,
+          "volume_24h": 68
         },
         {
           "wear": "Battle-Scarred",
-          "price": 0.08,
-          "price_cents": 8,
+          "price": 0.07,
+          "price_cents": 7,
           "median_price": 0.07,
           "volume_24h": 89
         }
@@ -1027,8 +1027,8 @@
       "st_lowest_ask": 0.12,
       "st_lowest_ask_cents": 12,
       "st_lowest_ask_wear": "Battle-Scarred",
-      "st_lowest_ask_median": 0.11,
-      "st_volume_24h": 11,
+      "st_lowest_ask_median": 0.12,
+      "st_volume_24h": 12,
       "st_lowest_stale_at": null,
       "st_wears": [
         {
@@ -1043,9 +1043,8 @@
           "wear": "Minimal Wear",
           "price": 0.43,
           "price_cents": 43,
-          "median_price": 0.44,
-          "volume_24h": 6,
-          "stale_at": "2026-12-24T15:51:28.805Z"
+          "median_price": 0.45,
+          "volume_24h": 7
         },
         {
           "wear": "Field-Tested",
@@ -1058,15 +1057,15 @@
           "wear": "Well-Worn",
           "price": 0.18,
           "price_cents": 18,
-          "median_price": 0.06,
+          "median_price": 0.12,
           "volume_24h": 7
         },
         {
           "wear": "Battle-Scarred",
           "price": 0.12,
           "price_cents": 12,
-          "median_price": 0.11,
-          "volume_24h": 11
+          "median_price": 0.12,
+          "volume_24h": 12
         }
       ]
     },
@@ -1084,15 +1083,15 @@
           "wear": "Factory New",
           "price": 0.84,
           "price_cents": 84,
-          "median_price": 0.87,
-          "volume_24h": 26
+          "median_price": 0.84,
+          "volume_24h": 27
         },
         {
           "wear": "Minimal Wear",
           "price": 0.24,
           "price_cents": 24,
           "median_price": 0.24,
-          "volume_24h": 119
+          "volume_24h": 123
         },
         {
           "wear": "Field-Tested",
@@ -1130,15 +1129,16 @@
           "wear": "Factory New",
           "price": 1.79,
           "price_cents": 179,
-          "median_price": 1.82,
-          "volume_24h": 5
+          "median_price": 1.8,
+          "volume_24h": 4
         },
         {
           "wear": "Minimal Wear",
           "price": 0.59,
           "price_cents": 59,
           "median_price": 0.6,
-          "volume_24h": 18
+          "volume_24h": 18,
+          "stale_at": "2026-12-24T16:31:36.045Z"
         },
         {
           "wear": "Field-Tested",
