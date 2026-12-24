@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T23:22:35.772Z",
+  "updated_at": "2026-12-23T23:57:49.024Z",
   "days": 30,
   "window_hours": 1,
   "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
@@ -2383,17 +2383,17 @@
       }
     },
     {
-      "ts": "2026-12-23T23:22:35.772Z",
+      "ts": "2026-12-23T23:57:49.024Z",
       "normal": {
         "M4A4 | Full Throttle": 22.57,
         "AK-47 | The Oligarch": 25.39,
-        "AWP | Ice Coaled": 3.86,
+        "AWP | Ice Coaled": 3.85,
         "MP7 | Smoking Kills": 3.48,
         "Glock-18 | Mirror Mosaic": 3.25,
         "Nova | Ocular": 0.37,
         "M4A1-S | Liquidation": 0.94,
         "Dual Berettas | Angel Eyes": 0.39,
-        "MAC-10 | Cat Fight": 0.39,
+        "MAC-10 | Cat Fight": 0.4,
         "UMP-45 | Continuum": 0.38,
         "SCAR-20 | Caged": 0.07,
         "AUG | Trigger Discipline": 0.09,
