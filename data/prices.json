@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-25T10:22:51.929Z",
+  "fetched_at": "2026-12-25T11:06:58.768Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -32,8 +32,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 42.97,
-          "price_cents": 4297,
+          "price": 41.11,
+          "price_cents": 4111,
           "median_price": 40.11,
           "volume_24h": 12
         },
@@ -214,8 +214,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 13.93,
-          "price_cents": 1393,
+          "price": 13.95,
+          "price_cents": 1395,
           "median_price": 13.95,
           "volume_24h": 50
         },
@@ -228,8 +228,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 5.01,
-          "price_cents": 501,
+          "price": 5.25,
+          "price_cents": 525,
           "median_price": 5.06,
           "volume_24h": 80
         },
@@ -264,15 +264,15 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 14.65,
-          "price_cents": 1465,
+          "price": 14.72,
+          "price_cents": 1472,
           "median_price": 14.17,
           "volume_24h": 9
         },
         {
           "wear": "Well-Worn",
-          "price": 10.09,
-          "price_cents": 1009,
+          "price": 10.19,
+          "price_cents": 1019,
           "median_price": 10.31,
           "volume_24h": 15
         },
