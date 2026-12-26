@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-26T22:20:51.195Z",
+  "fetched_at": "2026-12-26T22:52:07.790Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -203,7 +203,7 @@
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 3.98,
       "volume_24h": 83,
-      "lowest_stale_at": null,
+      "lowest_stale_at": "2026-12-26T22:20:51.195Z",
       "wears": [
         {
           "wear": "Factory New",
@@ -238,7 +238,8 @@
           "price": 3.97,
           "price_cents": 397,
           "median_price": 3.98,
-          "volume_24h": 83
+          "volume_24h": 83,
+          "stale_at": "2026-12-26T22:20:51.195Z"
         }
       ],
       "st_lowest_ask": 9.1,
@@ -264,8 +265,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 14.32,
-          "price_cents": 1432,
+          "price": 16.17,
+          "price_cents": 1617,
           "median_price": 14.33,
           "volume_24h": 9
         },
@@ -860,8 +861,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 1.38,
-          "price_cents": 138,
+          "price": 1.51,
+          "price_cents": 151,
           "median_price": 1.37,
           "volume_24h": 9
         },
@@ -979,8 +980,8 @@
     {
       "market_hash_name_base": "SCAR-20 | Caged",
       "rarity": "Mil-Spec",
-      "lowest_ask": 0.08,
-      "lowest_ask_cents": 8,
+      "lowest_ask": 0.07,
+      "lowest_ask_cents": 7,
       "lowest_ask_wear": "Well-Worn",
       "lowest_ask_median": 0.08,
       "volume_24h": 64,
@@ -1004,15 +1005,15 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 0.12,
-          "price_cents": 12,
+          "price": 0.1,
+          "price_cents": 10,
           "median_price": 0.13,
           "volume_24h": 80
         },
         {
           "wear": "Well-Worn",
-          "price": 0.08,
-          "price_cents": 8,
+          "price": 0.07,
+          "price_cents": 7,
           "median_price": 0.08,
           "volume_24h": 64
         },
@@ -1044,8 +1045,7 @@
           "price": 0.48,
           "price_cents": 48,
           "median_price": 0.49,
-          "volume_24h": 28,
-          "stale_at": "2026-12-26T21:54:20.378Z"
+          "volume_24h": 28
         },
         {
           "wear": "Field-Tested",
