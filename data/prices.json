@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-26T05:30:04.741Z",
+  "fetched_at": "2026-12-26T06:08:10.602Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -18,8 +18,8 @@
       "wears": [
         {
           "wear": "Factory New",
-          "price": 205.99,
-          "price_cents": 20599,
+          "price": 208.91,
+          "price_cents": 20891,
           "median_price": 206.02,
           "volume_24h": 1
         },
@@ -32,8 +32,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 44.77,
-          "price_cents": 4477,
+          "price": 44.7,
+          "price_cents": 4470,
           "median_price": 36.44,
           "volume_24h": 21
         },
@@ -102,9 +102,9 @@
       "lowest_ask": 26.6,
       "lowest_ask_cents": 2660,
       "lowest_ask_wear": "Battle-Scarred",
-      "lowest_ask_median": 26.76,
+      "lowest_ask_median": 28.04,
       "volume_24h": 21,
-      "lowest_stale_at": "2026-12-26T04:12:01.907Z",
+      "lowest_stale_at": null,
       "wears": [
         {
           "wear": "Factory New",
@@ -142,9 +142,8 @@
           "wear": "Battle-Scarred",
           "price": 26.6,
           "price_cents": 2660,
-          "median_price": 26.76,
-          "volume_24h": 21,
-          "stale_at": "2026-12-26T04:12:01.907Z"
+          "median_price": 28.04,
+          "volume_24h": 21
         }
       ],
       "st_lowest_ask": 47.8,
@@ -203,7 +202,7 @@
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 3.95,
       "volume_24h": 77,
-      "lowest_stale_at": null,
+      "lowest_stale_at": "2026-12-26T05:30:04.741Z",
       "wears": [
         {
           "wear": "Factory New",
@@ -214,8 +213,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 15.36,
-          "price_cents": 1536,
+          "price": 15.32,
+          "price_cents": 1532,
           "median_price": 15.82,
           "volume_24h": 65
         },
@@ -238,7 +237,8 @@
           "price": 3.94,
           "price_cents": 394,
           "median_price": 3.95,
-          "volume_24h": 77
+          "volume_24h": 77,
+          "stale_at": "2026-12-26T05:30:04.741Z"
         }
       ],
       "st_lowest_ask": 8.88,
@@ -945,8 +945,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 2.42,
-          "price_cents": 242,
+          "price": 2.53,
+          "price_cents": 253,
           "median_price": null,
           "volume_24h": null
         },
@@ -979,8 +979,8 @@
     {
       "market_hash_name_base": "SCAR-20 | Caged",
       "rarity": "Mil-Spec",
-      "lowest_ask": 0.08,
-      "lowest_ask_cents": 8,
+      "lowest_ask": 0.07,
+      "lowest_ask_cents": 7,
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 0.11,
       "volume_24h": 23,
@@ -1018,14 +1018,14 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 0.08,
-          "price_cents": 8,
+          "price": 0.07,
+          "price_cents": 7,
           "median_price": 0.11,
           "volume_24h": 23
         }
       ],
-      "st_lowest_ask": 0.12,
-      "st_lowest_ask_cents": 12,
+      "st_lowest_ask": 0.13,
+      "st_lowest_ask_cents": 13,
       "st_lowest_ask_wear": "Battle-Scarred",
       "st_lowest_ask_median": 0.12,
       "st_volume_24h": 23,
@@ -1062,8 +1062,8 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 0.12,
-          "price_cents": 12,
+          "price": 0.13,
+          "price_cents": 13,
           "median_price": 0.12,
           "volume_24h": 23
         }
