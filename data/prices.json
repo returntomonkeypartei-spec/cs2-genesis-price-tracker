@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-27T10:38:49.518Z",
+  "fetched_at": "2026-12-27T11:09:28.050Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -9,8 +9,8 @@
     {
       "market_hash_name_base": "M4A4 | Full Throttle",
       "rarity": "Covert",
-      "lowest_ask": 22.8,
-      "lowest_ask_cents": 2280,
+      "lowest_ask": 22.9,
+      "lowest_ask_cents": 2290,
       "lowest_ask_wear": "Battle-Scarred",
       "lowest_ask_median": 21.79,
       "volume_24h": 19,
@@ -46,8 +46,8 @@
         },
         {
           "wear": "Battle-Scarred",
-          "price": 22.8,
-          "price_cents": 2280,
+          "price": 22.9,
+          "price_cents": 2290,
           "median_price": 21.79,
           "volume_24h": 19
         }
@@ -213,8 +213,8 @@
         },
         {
           "wear": "Minimal Wear",
-          "price": 13.08,
-          "price_cents": 1308,
+          "price": 15.09,
+          "price_cents": 1509,
           "median_price": 14.75,
           "volume_24h": 51
         },
@@ -227,8 +227,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 5.42,
-          "price_cents": 542,
+          "price": 5.4,
+          "price_cents": 540,
           "median_price": 5.43,
           "volume_24h": 75
         },
@@ -1044,8 +1044,7 @@
           "price": 0.48,
           "price_cents": 48,
           "median_price": 0.48,
-          "volume_24h": 9,
-          "stale_at": "2026-12-27T10:02:26.566Z"
+          "volume_24h": 9
         },
         {
           "wear": "Field-Tested",
@@ -1138,7 +1137,8 @@
           "price": 0.54,
           "price_cents": 54,
           "median_price": 0.53,
-          "volume_24h": 18
+          "volume_24h": 18,
+          "stale_at": "2026-12-27T10:38:49.518Z"
         },
         {
           "wear": "Field-Tested",
