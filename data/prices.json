@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-27T21:17:17.791Z",
+  "fetched_at": "2026-12-27T21:46:51.047Z",
   "source": "https://steamcommunity.com/market/ (Steam Community Market - HTTP)",
   "currency": "EUR",
   "volume_note": "volume_24h = units sold on the Steam market in the last 24 hours (not active listings)",
@@ -206,8 +206,8 @@
       "wears": [
         {
           "wear": "Factory New",
-          "price": 32.03,
-          "price_cents": 3203,
+          "price": 34.93,
+          "price_cents": 3493,
           "median_price": 29.32,
           "volume_24h": 3
         },
@@ -220,15 +220,15 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 8.58,
-          "price_cents": 858,
+          "price": 8.31,
+          "price_cents": 831,
           "median_price": 7.91,
           "volume_24h": 101
         },
         {
           "wear": "Well-Worn",
-          "price": 5.45,
-          "price_cents": 545,
+          "price": 5.46,
+          "price_cents": 546,
           "median_price": 5.49,
           "volume_24h": 79
         },
@@ -907,8 +907,8 @@
         },
         {
           "wear": "Field-Tested",
-          "price": 0.6,
-          "price_cents": 60,
+          "price": 0.7,
+          "price_cents": 70,
           "median_price": 0.65,
           "volume_24h": 51
         },
@@ -979,8 +979,8 @@
     {
       "market_hash_name_base": "SCAR-20 | Caged",
       "rarity": "Mil-Spec",
-      "lowest_ask": 0.07,
-      "lowest_ask_cents": 7,
+      "lowest_ask": 0.08,
+      "lowest_ask_cents": 8,
       "lowest_ask_wear": "Well-Worn",
       "lowest_ask_median": 0.04,
       "volume_24h": 71,
@@ -1011,8 +1011,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 0.07,
-          "price_cents": 7,
+          "price": 0.08,
+          "price_cents": 8,
           "median_price": 0.04,
           "volume_24h": 71
         },
@@ -1055,8 +1055,8 @@
         },
         {
           "wear": "Well-Worn",
-          "price": 0.19,
-          "price_cents": 19,
+          "price": 0.17,
+          "price_cents": 17,
           "median_price": 0.12,
           "volume_24h": 24
         },
