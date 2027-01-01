@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T10:01:50.446Z",
+  "updated_at": "2027-01-01T10:43:50.265Z",
   "days": 30,
   "window_hours": 1,
   "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
@@ -3531,7 +3531,7 @@
       }
     },
     {
-      "ts": "2027-01-01T10:01:50.446Z",
+      "ts": "2027-01-01T10:43:50.265Z",
       "normal": {
         "M4A4 | Full Throttle": 25.91,
         "AK-47 | The Oligarch": 25.82,
@@ -3543,7 +3543,7 @@
         "Dual Berettas | Angel Eyes": 0.42,
         "MAC-10 | Cat Fight": 0.51,
         "UMP-45 | Continuum": 0.46,
-        "SCAR-20 | Caged": 0.08,
+        "SCAR-20 | Caged": 0.09,
         "AUG | Trigger Discipline": 0.09,
         "P2000 | Red Wing": 0.09,
         "MP9 | Broken Record": 0.09,
