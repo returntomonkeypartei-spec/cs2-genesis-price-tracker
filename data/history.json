@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-02T04:58:19.584Z",
+  "updated_at": "2027-01-02T05:32:18.577Z",
   "days": 30,
   "window_hours": 1,
   "note": "lowest ask per skin (EUR), at most one snapshot per hour; normal = unmarked, st = StatTrak™",
@@ -3572,7 +3572,7 @@
       }
     },
     {
-      "ts": "2027-01-02T04:58:19.584Z",
+      "ts": "2027-01-02T05:32:18.577Z",
       "normal": {
         "M4A4 | Full Throttle": 25.57,
         "AK-47 | The Oligarch": 27.16,
